@@ -113,8 +113,15 @@
     -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);
     -webkit-mask-composite:xor;mask-composite:exclude;pointer-events:none;opacity:.7}
 
-  .card-logo{height:38px;margin-bottom:22px}
-  .card-logo img{height:100%;width:auto;display:block}
+  .card-logo{margin-bottom:24px}
+  .cl-row{display:flex;align-items:center;gap:2px;font-family:'Plus Jakarta Sans',sans-serif}
+  .cl-word{font-size:27px;font-weight:800;letter-spacing:-.5px;color:var(--text)}
+  .cl-plus{font-size:27px;font-weight:800;color:var(--gold);transform:translateY(-2px);margin-right:5px}
+  .cl-heart{width:23px;height:23px;flex:none}
+  .cl-heart .h{fill:var(--gold)}
+  .cl-heart .p{stroke:#fff;stroke-width:2.2;stroke-linecap:round}
+  .cl-sub{margin-top:4px;font-size:9.5px;letter-spacing:2.5px;font-weight:700;color:var(--text-dim)}
+  .cl-sub .hl{color:var(--gold)}
   .wordmark-sm{display:none;align-items:baseline;gap:1px;font-family:'Plus Jakarta Sans',sans-serif;margin-bottom:22px}
   .wordmark-sm .t{font-size:24px;font-weight:800;color:var(--text)}
   .wordmark-sm .plus{font-size:24px;font-weight:800;color:var(--link)}
@@ -139,6 +146,12 @@
     color:var(--text-dim);font-size:15px;transition:all .18s var(--ease)}
   input:focus + label,input:not(:placeholder-shown) + label{
     top:11px;transform:none;font-size:11px;font-weight:600;letter-spacing:.3px;color:var(--link)}
+  /* Keep the label floated and the field on-theme when the browser autofills */
+  input:-webkit-autofill + label,input:autofill + label{
+    top:11px;transform:none;font-size:11px;font-weight:600;letter-spacing:.3px;color:var(--link)}
+  input:-webkit-autofill,input:-webkit-autofill:hover,input:-webkit-autofill:focus{
+    -webkit-text-fill-color:var(--text);caret-color:var(--text);
+    -webkit-box-shadow:0 0 0 1000px var(--page-bg) inset;border-color:var(--field-border)}
   .has-eye input{padding-right:48px}
   .eye{position:absolute;right:10px;background:none;border:none;cursor:pointer;padding:8px;
     color:var(--text-faint);display:flex;border-radius:8px;transition:color .18s}
@@ -301,11 +314,14 @@
 
     <section class="card-col">
       <div class="card reveal d4">
-        <div class="card-logo"><img src="https://taalhealthcare.com/wp-content/uploads/2026/03/taal-logo.webp" alt="TAAL+ Healthcare" onerror="this.parentNode.style.display='none';document.getElementById('wmsm').style.display='flex'"></div>
+        <div class="card-logo">
+          <div class="cl-row"><span class="cl-word">TAAL</span><span class="cl-plus">+</span><svg class="cl-heart" viewBox="0 0 24 24" aria-hidden="true"><path class="h" d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/><path class="p" d="M12 7.3v4.4M9.8 9.5h4.4" fill="none"/></svg></div>
+          <div class="cl-sub"><span>COMPLETE</span> <span class="hl">HEALTH</span> <span>CARE</span></div>
+        </div>
         <div class="wordmark-sm" id="wmsm"><span class="t">TAAL</span><span class="plus">+</span></div>
 
         <div id="step-login">
-          <div class="step-head"><h2>Welcome back</h2><p>Sign in to access the TAAL+ ERP.</p></div>
+          <div class="step-head"><h2 id="greeting">Welcome</h2><p>Sign in to access the TAAL+ ERP.</p></div>
           <div class="banner" id="login-banner"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg><span id="login-banner-text"></span></div>
           <form id="login-form" novalidate>
             <div class="field" id="f-email">
@@ -395,6 +411,16 @@
     root.setAttribute('data-theme',next);
     try{localStorage.setItem('taal-theme',next);}catch(e){}
   });
+
+  // Time-based greeting (uses the sign-in device's local time)
+  (function(){
+    var h=new Date().getHours(),g;
+    if(h>=4&&h<12)g='Good morning';
+    else if(h>=12&&h<16)g='Good afternoon';
+    else if(h>=16&&h<20)g='Good evening';
+    else g='Working late?';
+    var el=$('#greeting');if(el)el.textContent=g;
+  })();
 
   // show / hide password
   $('#toggle-eye').addEventListener('click',function(){
@@ -558,9 +584,14 @@
     });
   });
 
-  // Internal ERP: no self sign-up
+  // Request access: internal ERP has no self sign-up, so email the administrator
+  var ADMIN_EMAIL='erp-admin@taalhealthcare.com'; // <-- set this to your real ERP admin email
   var ra=$('#request-access');if(ra)ra.addEventListener('click',function(e){
-    e.preventDefault();showBanner('#login-banner','Please contact your TAAL+ ERP administrator to request access.');
+    e.preventDefault();
+    var subject='TAAL+ ERP access request';
+    var body='Hello Admin,\n\nI would like access to the TAAL+ ERP.\n\nName:\nDepartment / Role:\nEmail to use for login:\nMobile:\n\nThank you.';
+    window.location.href='mailto:'+ADMIN_EMAIL+'?subject='+encodeURIComponent(subject)+'&body='+encodeURIComponent(body);
+    showBanner('#login-banner','Opening your email app so you can send an access request to the administrator.');
   });
 })();
 </script>
