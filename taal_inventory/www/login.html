@@ -1,0 +1,569 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>TAAL+ Healthcare ERP — Sign in</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%232B331A'/><path d='M16 9v14M9 16h14' stroke='%23ACC323' stroke-width='3' stroke-linecap='round'/></svg>" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,600;1,9..144,500&family=Plus+Jakarta+Sans:wght@500;600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
+{% raw %}
+<style>
+  :root{
+    --gold:#BD9148; --gold-soft:#C79A52; --gold-deep:#9A7636;
+    --lime:#ACC323; --lime-deep:#6E7F16;
+    --green:#2B331A; --green-ink:#141710;
+    --radius:14px; --radius-lg:26px;
+    --ease:cubic-bezier(.2,.7,.3,1);
+
+    --page-bg:#FBF6EC;
+    --blob-1:rgba(189,145,72,.42);
+    --blob-2:rgba(172,195,35,.30);
+    --blob-3:rgba(231,217,190,.75);
+    --text:#201C12; --text-dim:#6B6456; --text-faint:#9A917C;
+    --panel-text:#2B331A; --panel-dim:rgba(43,51,26,.74);
+    --card-bg:rgba(255,255,255,.60);
+    --card-border:rgba(255,255,255,.75);
+    --card-shadow:0 34px 80px -30px rgba(70,56,22,.45);
+    --field-bg:rgba(255,255,255,.55);
+    --field-border:rgba(120,110,80,.24);
+    --link:#6E7F16;
+    --chip-bg:rgba(43,51,26,.06); --chip-border:rgba(43,51,26,.14);
+    --grain-op:.05;
+  }
+  html[data-theme="dark"]{
+    --page-bg:#0F120A;
+    --blob-1:rgba(172,195,35,.22);
+    --blob-2:rgba(189,145,72,.32);
+    --blob-3:rgba(43,51,26,.9);
+    --text:#F3EEDF; --text-dim:rgba(243,238,223,.72); --text-faint:rgba(243,238,223,.5);
+    --panel-text:#F6F1E4; --panel-dim:rgba(243,238,223,.74);
+    --card-bg:rgba(26,31,19,.55);
+    --card-border:rgba(255,255,255,.12);
+    --card-shadow:0 34px 80px -30px rgba(0,0,0,.65);
+    --field-bg:rgba(255,255,255,.06);
+    --field-border:rgba(255,255,255,.15);
+    --link:#C3D64A;
+    --chip-bg:rgba(255,255,255,.06); --chip-border:rgba(255,255,255,.16);
+    --grain-op:.09;
+  }
+
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{
+    font-family:'Inter',system-ui,sans-serif;color:var(--text);
+    background:var(--page-bg);min-height:100vh;overflow-x:hidden;
+    -webkit-font-smoothing:antialiased;transition:background .5s ease,color .5s ease;
+  }
+
+  .aurora{position:fixed;inset:0;z-index:-3;overflow:hidden}
+  .blob{position:absolute;border-radius:50%;filter:blur(90px);opacity:.9;will-change:transform}
+  .b1{width:52vw;height:52vw;background:var(--blob-1);top:-14vw;right:-10vw;animation:drift1 26s var(--ease) infinite}
+  .b2{width:46vw;height:46vw;background:var(--blob-2);bottom:-16vw;left:-8vw;animation:drift2 32s var(--ease) infinite}
+  .b3{width:40vw;height:40vw;background:var(--blob-3);top:30%;left:38%;animation:drift3 38s var(--ease) infinite}
+  @keyframes drift1{50%{transform:translate(-6vw,8vw) scale(1.12)}}
+  @keyframes drift2{50%{transform:translate(7vw,-6vw) scale(1.08)}}
+  @keyframes drift3{50%{transform:translate(-5vw,-7vw) scale(1.15)}}
+  .grain{position:fixed;inset:0;z-index:-2;pointer-events:none;opacity:var(--grain-op);
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")}
+  .floaters{position:fixed;inset:0;z-index:-1;pointer-events:none;overflow:hidden;color:var(--gold)}
+  .floaters svg{position:absolute;opacity:.16;animation:bob 16s ease-in-out infinite}
+  .fp1{top:16%;left:12%;width:30px;animation-delay:-2s}
+  .fp2{top:68%;left:22%;width:22px;color:var(--lime);animation-delay:-7s}
+  .fp3{top:30%;right:16%;width:26px;animation-delay:-11s}
+  @keyframes bob{50%{transform:translateY(-24px) rotate(8deg)}}
+
+  .wrap{position:relative;min-height:100vh;display:grid;grid-template-columns:1.04fr .96fr;
+    align-items:center;gap:40px;padding:48px clamp(28px,6vw,96px)}
+
+  .brand{max-width:520px}
+  .wordmark{display:flex;align-items:baseline;gap:2px;font-family:'Plus Jakarta Sans',sans-serif}
+  .wordmark .t{font-size:30px;font-weight:800;letter-spacing:-.5px;color:var(--panel-text)}
+  .wordmark .plus{font-size:30px;font-weight:800;color:var(--lime-deep);transform:translateY(-2px)}
+  .wordmark .sub{margin-left:12px;align-self:center;font-size:10.5px;letter-spacing:3px;
+    text-transform:uppercase;color:var(--panel-dim)}
+  html[data-theme="dark"] .wordmark .plus{color:var(--lime)}
+
+  .brand h1{font-family:'Fraunces',Georgia,serif;font-weight:600;font-size:clamp(38px,4.6vw,60px);
+    line-height:1.08;letter-spacing:-.5px;color:var(--panel-text);margin-top:34px}
+  .brand h1 em{font-style:italic;font-weight:500;
+    background:linear-gradient(92deg,var(--gold-deep),var(--gold-soft));
+    -webkit-background-clip:text;background-clip:text;color:transparent}
+  .brand .lead{margin-top:22px;font-size:16px;line-height:1.65;color:var(--panel-dim);max-width:440px}
+  .chips{display:flex;gap:10px;flex-wrap:wrap;margin-top:30px}
+  .chip{display:inline-flex;align-items:center;gap:8px;font-size:12.5px;font-weight:600;
+    padding:9px 15px;border-radius:999px;background:var(--chip-bg);border:1px solid var(--chip-border);
+    color:var(--panel-text);backdrop-filter:blur(6px)}
+  .chip .dot{width:7px;height:7px;border-radius:50%;background:var(--gold)}
+  .chip:nth-child(2) .dot{background:var(--lime-deep)}
+  html[data-theme="dark"] .chip:nth-child(2) .dot{background:var(--lime)}
+  .chip:nth-child(3) .dot{background:var(--gold-soft)}
+  .brand-foot{margin-top:38px;font-size:12.5px;color:var(--text-faint);display:flex;align-items:center;gap:8px}
+  .brand-foot b{color:var(--panel-dim);font-weight:600}
+  .hairline{display:inline-block;width:34px;height:1px;background:var(--gold);opacity:.6}
+
+  .card-col{display:flex;justify-content:center}
+  .card{width:100%;max-width:430px;position:relative;
+    background:var(--card-bg);backdrop-filter:blur(26px) saturate(140%);-webkit-backdrop-filter:blur(26px) saturate(140%);
+    border:1px solid var(--card-border);border-radius:var(--radius-lg);
+    padding:42px 40px;box-shadow:var(--card-shadow)}
+  .card::before{content:"";position:absolute;inset:0;border-radius:var(--radius-lg);padding:1px;
+    background:linear-gradient(140deg,rgba(255,255,255,.6),transparent 40%,rgba(189,145,72,.35));
+    -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);
+    -webkit-mask-composite:xor;mask-composite:exclude;pointer-events:none;opacity:.7}
+
+  .card-logo{height:38px;margin-bottom:22px}
+  .card-logo img{height:100%;width:auto;display:block}
+  .wordmark-sm{display:none;align-items:baseline;gap:1px;font-family:'Plus Jakarta Sans',sans-serif;margin-bottom:22px}
+  .wordmark-sm .t{font-size:24px;font-weight:800;color:var(--text)}
+  .wordmark-sm .plus{font-size:24px;font-weight:800;color:var(--link)}
+
+  .step-head h2{font-family:'Fraunces',Georgia,serif;font-size:27px;font-weight:600;letter-spacing:-.3px;color:var(--text)}
+  .step-head p{margin-top:8px;font-size:14px;color:var(--text-dim);line-height:1.5}
+
+  form{margin-top:26px}
+  .field{margin-bottom:16px}
+  .input-wrap{position:relative;display:flex;align-items:center}
+  .input-wrap::after{content:"";position:absolute;left:0;right:0;bottom:0;height:2px;border-radius:2px;
+    background:linear-gradient(90deg,var(--gold),var(--lime));transform:scaleX(0);transform-origin:left;
+    transition:transform .3s var(--ease)}
+  .input-wrap:focus-within::after{transform:scaleX(1)}
+  input[type=email],input[type=password],input[type=text]{
+    width:100%;height:56px;border:1.5px solid var(--field-border);background:var(--field-bg);
+    border-radius:var(--radius);padding:22px 16px 6px;font-size:15px;font-family:'Inter',sans-serif;
+    color:var(--text);transition:border-color .2s,box-shadow .2s,background .2s}
+  input:focus{outline:none;border-color:transparent;background:var(--field-bg);
+    box-shadow:0 0 0 3px rgba(172,195,35,.22)}
+  .input-wrap label{position:absolute;left:16px;top:50%;transform:translateY(-50%);pointer-events:none;
+    color:var(--text-dim);font-size:15px;transition:all .18s var(--ease)}
+  input:focus + label,input:not(:placeholder-shown) + label{
+    top:11px;transform:none;font-size:11px;font-weight:600;letter-spacing:.3px;color:var(--link)}
+  .has-eye input{padding-right:48px}
+  .eye{position:absolute;right:10px;background:none;border:none;cursor:pointer;padding:8px;
+    color:var(--text-faint);display:flex;border-radius:8px;transition:color .18s}
+  .eye:hover{color:var(--gold-deep)}
+  .field.invalid input{border-color:var(--gold-deep)}
+  .field.invalid .input-wrap{animation:shake .4s}
+  @keyframes shake{25%{transform:translateX(-5px)}75%{transform:translateX(5px)}}
+  .err{display:none;margin-top:7px;font-size:12.5px;color:var(--gold-deep);font-weight:500}
+  .field.invalid .err{display:block}
+
+  .row{display:flex;align-items:center;justify-content:space-between;margin:6px 0 24px}
+  .remember{display:flex;align-items:center;gap:9px;font-size:13.5px;color:var(--text-dim);cursor:pointer;user-select:none}
+  .cbox{width:18px;height:18px;border-radius:5px;border:1.5px solid var(--field-border);
+    background:var(--field-bg);display:inline-flex;align-items:center;justify-content:center;transition:.18s}
+  .cbox svg{opacity:0;color:var(--green-ink);transition:.18s}
+  .remember input{position:absolute;opacity:0;width:0;height:0}
+  .remember input:checked + .cbox{background:linear-gradient(135deg,var(--lime),var(--lime-deep));border-color:transparent}
+  .remember input:checked + .cbox svg{opacity:1}
+  .remember input:focus-visible + .cbox{box-shadow:0 0 0 3px rgba(172,195,35,.3)}
+  .link{color:var(--link);font-size:13.5px;font-weight:600;text-decoration:none}
+  .link:hover{color:var(--gold-deep);text-decoration:underline}
+
+  .btn{width:100%;height:54px;border:none;border-radius:var(--radius);cursor:pointer;position:relative;overflow:hidden;
+    font-family:'Plus Jakarta Sans',sans-serif;font-size:15.5px;font-weight:700;color:var(--green-ink);
+    background:linear-gradient(135deg,var(--gold-soft),var(--gold) 55%,var(--gold-deep));
+    box-shadow:0 12px 26px -12px rgba(154,118,54,.75);
+    display:flex;align-items:center;justify-content:center;gap:10px;
+    transition:transform .15s var(--ease),box-shadow .15s,filter .15s}
+  .btn::after{content:"";position:absolute;top:0;left:-120%;width:60%;height:100%;
+    background:linear-gradient(100deg,transparent,rgba(255,255,255,.45),transparent);transform:skewX(-18deg);transition:left .6s var(--ease)}
+  .btn:hover{transform:translateY(-2px);box-shadow:0 18px 32px -12px rgba(154,118,54,.8);filter:brightness(1.04)}
+  .btn:hover::after{left:130%}
+  .btn:active{transform:translateY(0)}
+  .btn[disabled]{opacity:.7;cursor:not-allowed}
+  .spinner{width:18px;height:18px;border:2.5px solid rgba(20,23,16,.3);border-top-color:var(--green-ink);
+    border-radius:50%;animation:spin .7s linear infinite;display:none}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .btn.loading .spinner{display:block}
+  .btn.loading .btn-label{opacity:.55}
+
+  .btn-ghost{width:100%;height:50px;border-radius:var(--radius);cursor:pointer;
+    font-family:'Plus Jakarta Sans',sans-serif;font-size:14.5px;font-weight:600;color:var(--text);
+    background:transparent;border:1.5px solid var(--field-border);
+    display:flex;align-items:center;justify-content:center;gap:9px;transition:.18s}
+  .btn-ghost:hover{border-color:var(--gold);color:var(--gold-deep);background:rgba(189,145,72,.06)}
+  .btn-ghost svg{color:var(--link)}
+
+  .sent-icon{width:60px;height:60px;border-radius:50%;margin:0 auto 16px;
+    background:linear-gradient(135deg,var(--lime),var(--lime-deep));display:flex;align-items:center;justify-content:center}
+  .el-note{text-align:center;font-size:13.5px;color:var(--text-dim);line-height:1.55;margin-top:6px}
+  .el-note b{color:var(--text);font-weight:600;word-break:break-word}
+
+  .banner{display:none;align-items:flex-start;gap:10px;margin-bottom:20px;padding:12px 14px;
+    background:rgba(189,145,72,.12);border-left:3px solid var(--gold);border-radius:10px;
+    font-size:13px;color:var(--text-dim);line-height:1.45}
+  .banner.show{display:flex;animation:rise .3s both}
+  .banner svg{flex:none;margin-top:1px;color:var(--gold-deep)}
+
+  .divider{display:flex;align-items:center;gap:14px;margin:24px 0;color:var(--text-faint);font-size:11.5px;
+    text-transform:uppercase;letter-spacing:1.5px}
+  .divider::before,.divider::after{content:"";height:1px;background:var(--field-border);flex:1}
+  .alt{text-align:center;font-size:13.5px;color:var(--text-dim)}
+  .alt a{color:var(--link);font-weight:600;text-decoration:none}
+  .alt a:hover{text-decoration:underline}
+
+  .card-foot{margin-top:28px;display:flex;align-items:center;justify-content:center;gap:8px;
+    font-size:11.5px;color:var(--text-faint)}
+  .card-foot svg{color:var(--link)}
+
+  #step-otp,#step-emaillink{display:none}
+  #el-sent{display:none;text-align:center}
+  .otp{display:flex;gap:10px;margin:24px 0 6px}
+  .otp input{width:100%;height:60px;text-align:center;font-size:23px;font-weight:700;
+    font-family:'Plus Jakarta Sans',sans-serif;border:1.5px solid var(--field-border);background:var(--field-bg);
+    border-radius:var(--radius);color:var(--text);transition:.18s}
+  .otp input:focus{outline:none;border-color:transparent;box-shadow:0 0 0 3px rgba(172,195,35,.25)}
+  .otp input.filled{border-color:var(--gold);animation:pop .25s var(--ease)}
+  @keyframes pop{40%{transform:scale(1.12)}}
+  .back{display:inline-flex;align-items:center;gap:6px;background:none;border:none;cursor:pointer;
+    color:var(--text-dim);font-size:13.5px;font-weight:600;margin-top:18px;font-family:'Inter',sans-serif}
+  .back:hover{color:var(--text)}
+  .resend{text-align:center;margin-top:16px;font-size:13px;color:var(--text-dim)}
+  .resend button{background:none;border:none;color:var(--link);font-weight:600;cursor:pointer;font-size:13px}
+
+  .topbar{position:fixed;top:22px;right:24px;z-index:10;display:flex;align-items:center;gap:10px}
+  .theme-btn{width:40px;height:40px;border-radius:50%;border:1px solid var(--card-border);background:var(--card-bg);
+    backdrop-filter:blur(10px);cursor:pointer;color:var(--text);display:flex;align-items:center;justify-content:center;transition:.2s}
+  .theme-btn:hover{transform:translateY(-1px)}
+  .theme-btn .moon{display:none}
+  html[data-theme="dark"] .theme-btn .sun{display:none}
+  html[data-theme="dark"] .theme-btn .moon{display:block}
+
+  .success{position:fixed;inset:0;background:rgba(15,18,10,.55);backdrop-filter:blur(5px);
+    display:none;align-items:center;justify-content:center;z-index:50}
+  .success.show{display:flex;animation:rise .3s both}
+  .success-card{background:var(--card-bg);border:1px solid var(--card-border);backdrop-filter:blur(26px);
+    border-radius:22px;padding:38px 42px;text-align:center;max-width:340px;box-shadow:var(--card-shadow)}
+  .check{width:66px;height:66px;border-radius:50%;margin:0 auto 18px;
+    background:linear-gradient(135deg,var(--lime),var(--lime-deep));display:flex;align-items:center;justify-content:center;
+    animation:pop .5s var(--ease)}
+  .check svg path{stroke-dasharray:32;stroke-dashoffset:32;animation:draw .5s .15s forwards var(--ease)}
+  @keyframes draw{to{stroke-dashoffset:0}}
+  .success-card h3{font-family:'Fraunces',Georgia,serif;font-size:22px;font-weight:600;color:var(--text)}
+  .success-card p{margin-top:8px;font-size:13.5px;color:var(--text-dim)}
+
+  .reveal{opacity:0;transform:translateY(16px);animation:rise .8s var(--ease) forwards}
+  @keyframes rise{to{opacity:1;transform:none}}
+  .d1{animation-delay:.05s}.d2{animation-delay:.15s}.d3{animation-delay:.25s}
+  .d4{animation-delay:.35s}.d5{animation-delay:.45s}.d6{animation-delay:.55s}
+
+  @media (max-width:920px){
+    .wrap{grid-template-columns:1fr;gap:28px;padding:84px 22px 40px;align-content:start}
+    .brand{max-width:none;text-align:center;margin:0 auto}
+    .wordmark,.chips{justify-content:center}
+    .brand .lead{margin-left:auto;margin-right:auto}
+    .brand-foot{justify-content:center}
+    .brand h1{font-size:clamp(32px,8vw,44px)}
+    .wordmark-sm{display:flex;justify-content:center}
+    .card-logo{display:none}
+  }
+  @media (max-width:480px){
+    .card{padding:32px 24px}
+    .brand .lead,.chips{display:none}
+  }
+  @media (prefers-reduced-motion:reduce){
+    *{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important}
+    .reveal{opacity:1;transform:none}
+  }
+</style>
+{% endraw %}
+</head>
+<body>
+  <div class="aurora"><span class="blob b1"></span><span class="blob b2"></span><span class="blob b3"></span></div>
+  <div class="grain"></div>
+  <div class="floaters">
+    <svg class="fp1" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 5v14M5 12h14"/></svg>
+    <svg class="fp2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 5v14M5 12h14"/></svg>
+    <svg class="fp3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 5v14M5 12h14"/></svg>
+  </div>
+
+  <div class="topbar">
+    <button class="theme-btn" id="theme-btn" aria-label="Toggle theme" type="button">
+      <svg class="sun" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+      <svg class="moon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg>
+    </button>
+  </div>
+
+  <div class="wrap">
+    <section class="brand">
+      <div class="wordmark reveal d1"><span class="t">TAAL</span><span class="plus">+</span><span class="sub">Complete Healthcare</span></div>
+      <h1 class="reveal d2">Complete healthcare,<br><em>managed with care.</em></h1>
+      <p class="lead reveal d3">The internal ERP for TAAL PLUS CHC. Sign in to manage pharmacy orders, consultations, lab tests and patient care, confidentially.</p>
+      <div class="chips reveal d4">
+        <span class="chip"><span class="dot"></span>Confidential</span>
+        <span class="chip"><span class="dot"></span>Compassionate</span>
+        <span class="chip"><span class="dot"></span>Complete</span>
+      </div>
+      <div class="brand-foot reveal d5"><span class="hairline"></span><b>Stigma-free healthcare</b> since 2006</div>
+    </section>
+
+    <section class="card-col">
+      <div class="card reveal d4">
+        <div class="card-logo"><img src="https://taalhealthcare.com/wp-content/uploads/2026/03/taal-logo.webp" alt="TAAL+ Healthcare" onerror="this.parentNode.style.display='none';document.getElementById('wmsm').style.display='flex'"></div>
+        <div class="wordmark-sm" id="wmsm"><span class="t">TAAL</span><span class="plus">+</span></div>
+
+        <div id="step-login">
+          <div class="step-head"><h2>Welcome back</h2><p>Sign in to access the TAAL+ ERP.</p></div>
+          <div class="banner" id="login-banner"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg><span id="login-banner-text"></span></div>
+          <form id="login-form" novalidate>
+            <div class="field" id="f-email">
+              <div class="input-wrap">
+                <input type="text" id="email" placeholder=" " autocomplete="username" />
+                <label for="email">Email or mobile number</label>
+              </div>
+              <span class="err">Please enter your email or mobile number.</span>
+            </div>
+            <div class="field has-eye" id="f-pass">
+              <div class="input-wrap">
+                <input type="password" id="password" placeholder=" " autocomplete="current-password" />
+                <label for="password">Password</label>
+                <button type="button" class="eye" id="toggle-eye" aria-label="Show password"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg></button>
+              </div>
+              <span class="err">Please enter your password.</span>
+            </div>
+            <div class="row">
+              <label class="remember"><input type="checkbox" id="remember" /><span class="cbox"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M20 6 9 17l-5-5"/></svg></span>Keep me signed in</label>
+              <a href="#" class="link" id="forgot">Forgot password?</a>
+            </div>
+            <button type="submit" class="btn" id="login-btn"><span class="spinner"></span><span class="btn-label">Sign in</span></button>
+          </form>
+          <div class="divider">or</div>
+          <button type="button" class="btn-ghost" id="email-link-entry"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>Email me a sign-in link</button>
+          <p class="alt" style="margin-top:18px">Need an account? <a href="#" id="request-access">Request access</a></p>
+        </div>
+
+        <div id="step-otp">
+          <div class="step-head"><h2>Verify it's you</h2><p>Enter the 6-digit verification code to continue.</p></div>
+          <div class="banner" id="otp-banner"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg><span>Enter all 6 digits of your code.</span></div>
+          <div class="otp" id="otp">
+            <input type="text" inputmode="numeric" maxlength="1" /><input type="text" inputmode="numeric" maxlength="1" /><input type="text" inputmode="numeric" maxlength="1" /><input type="text" inputmode="numeric" maxlength="1" /><input type="text" inputmode="numeric" maxlength="1" /><input type="text" inputmode="numeric" maxlength="1" />
+          </div>
+          <button type="button" class="btn" id="otp-btn" style="margin-top:20px"><span class="spinner"></span><span class="btn-label">Verify &amp; sign in</span></button>
+          <p class="resend">Didn't get it? <button type="button" id="resend">Resend code</button></p>
+          <button type="button" class="back" id="back"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 18l-6-6 6-6"/></svg>Back to sign in</button>
+        </div>
+
+        <div id="step-emaillink">
+          <div id="el-form-wrap">
+            <div class="step-head"><h2>Sign in with a link</h2><p>We'll email you a secure link to sign in without a password.</p></div>
+            <div class="banner" id="el-banner"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg><span></span></div>
+            <div class="field" id="f-el">
+              <div class="input-wrap">
+                <input type="email" id="el-email" placeholder=" " autocomplete="username" />
+                <label for="el-email">Email address</label>
+              </div>
+              <span class="err">Please enter a valid email address.</span>
+            </div>
+            <button type="button" class="btn" id="el-btn"><span class="spinner"></span><span class="btn-label">Send sign-in link</span></button>
+            <button type="button" class="back" id="el-back"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 18l-6-6 6-6"/></svg>Back to sign in</button>
+          </div>
+          <div id="el-sent">
+            <div class="sent-icon"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg></div>
+            <div class="step-head"><h2>Check your inbox</h2></div>
+            <p class="el-note">We sent a sign-in link to <b id="el-sent-email"></b>. It expires in 10 minutes.</p>
+            <button type="button" class="back" id="el-back2" style="justify-content:center;width:100%"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 18l-6-6 6-6"/></svg>Back to sign in</button>
+          </div>
+        </div>
+
+        <div class="card-foot"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>Secured ERPNext login · TAAL PLUS CHC PVT. LTD.</div>
+      </div>
+    </section>
+  </div>
+
+  <div class="success" id="success">
+    <div class="success-card">
+      <div class="check"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></div>
+      <h3>Authenticated</h3><p>Redirecting you to the ERP desk…</p>
+    </div>
+  </div>
+
+{% raw %}
+<script>
+(function(){
+  var $=function(s){return document.querySelector(s)};
+  var root=document.documentElement;
+  var tmpId=null, curUsr="", curPwd="";
+
+  // theme
+  try{var saved=localStorage.getItem('taal-theme');
+      if(saved)root.setAttribute('data-theme',saved);
+      else if(matchMedia('(prefers-color-scheme: dark)').matches)root.setAttribute('data-theme','dark');}catch(e){}
+  $('#theme-btn').addEventListener('click',function(){
+    var next=root.getAttribute('data-theme')==='dark'?'light':'dark';
+    root.setAttribute('data-theme',next);
+    try{localStorage.setItem('taal-theme',next);}catch(e){}
+  });
+
+  // show / hide password
+  $('#toggle-eye').addEventListener('click',function(){
+    var p=$('#password');p.type=p.type==='password'?'text':'password';
+    this.setAttribute('aria-label',p.type==='password'?'Show password':'Hide password');
+  });
+
+  function setLoading(b,on){b.classList.toggle('loading',on);b.disabled=on;}
+  function showBanner(id,msg){var b=$(id);if(msg){var s=b.querySelector('span');if(s)s.textContent=msg;}b.classList.add('show');}
+  function hideBanner(id){$(id).classList.remove('show');}
+  function isEmail(v){return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);}
+  // Email, or a mobile number (this site allows login by mobile)
+  function validId(v){return isEmail(v)||/^\+?[\d][\d\s-]{6,}$/.test(v);}
+
+  // POST to Frappe's real login endpoint
+  function apiLogin(params){
+    var body=new URLSearchParams();
+    Object.keys(params).forEach(function(k){if(params[k]!=null&&params[k]!=="")body.set(k,params[k]);});
+    return fetch('/api/method/login',{
+      method:'POST',
+      headers:{'Content-Type':'application/x-www-form-urlencoded','Accept':'application/json'},
+      body:body.toString(),
+      credentials:'same-origin'
+    }).then(function(res){
+      return res.json().catch(function(){return {};}).then(function(data){
+        return {ok:res.ok,status:res.status,data:data};
+      });
+    });
+  }
+  function isLoggedIn(r){return r.ok&&r.data&&(r.data.message==='Logged In'||!!r.data.home_page);}
+  function goHome(r){window.location.href=(r.data&&r.data.home_page)?r.data.home_page:'/app';}
+
+  function backToLogin(){
+    $('#step-emaillink').style.display='none';
+    $('#step-otp').style.display='none';
+    $('#step-login').style.display='block';
+  }
+
+  // STEP 1: identifier + password
+  $('#login-form').addEventListener('submit',function(e){
+    e.preventDefault();hideBanner('#login-banner');
+    var email=$('#email').value.trim(),pass=$('#password').value;
+    var okId=validId(email);
+    $('#f-email').classList.toggle('invalid',!okId);
+    $('#f-pass').classList.toggle('invalid',pass.length===0);
+    if(!okId||pass.length===0)return;
+    curUsr=email;curPwd=pass;
+    var btn=$('#login-btn');setLoading(btn,true);
+    apiLogin({usr:email,pwd:pass}).then(function(r){
+      setLoading(btn,false);
+      if(r.data&&r.data.tmp_id){                    // 2FA required (if enabled)
+        tmpId=r.data.tmp_id;
+        $('#step-login').style.display='none';
+        $('#step-otp').style.display='block';
+        $('#otp').querySelector('input').focus();
+        return;
+      }
+      if(isLoggedIn(r)){goHome(r);return;}          // no 2FA, signed in
+      showBanner('#login-banner','Invalid credentials. Please check and try again.');
+    }).catch(function(){
+      setLoading(btn,false);
+      showBanner('#login-banner','Something went wrong. Please try again.');
+    });
+  });
+
+  // OTP boxes
+  var boxes=Array.prototype.slice.call(document.querySelectorAll('#otp input'));
+  boxes.forEach(function(box,i){
+    box.addEventListener('input',function(){
+      this.value=this.value.replace(/[^0-9]/g,'');
+      this.classList.toggle('filled',this.value.length===1);
+      if(this.value&&i<boxes.length-1)boxes[i+1].focus();
+    });
+    box.addEventListener('keydown',function(e){if(e.key==='Backspace'&&!this.value&&i>0)boxes[i-1].focus();});
+    box.addEventListener('paste',function(e){e.preventDefault();
+      var d=(e.clipboardData.getData('text')||'').replace(/[^0-9]/g,'').slice(0,6).split('');
+      boxes.forEach(function(b,j){b.value=d[j]||'';b.classList.toggle('filled',!!d[j]);});
+      (boxes[d.length]||boxes[5]).focus();});
+  });
+
+  // STEP 2: verify the one-time code
+  $('#otp-btn').addEventListener('click',function(){
+    var code=boxes.map(function(b){return b.value}).join('');
+    if(code.length<6){showBanner('#otp-banner','Enter all 6 digits of your code.');return;}
+    hideBanner('#otp-banner');var btn=this;setLoading(btn,true);
+    apiLogin({usr:curUsr,pwd:curPwd,otp:code,tmp_id:tmpId}).then(function(r){
+      setLoading(btn,false);
+      if(isLoggedIn(r)){
+        $('#success').classList.add('show');
+        setTimeout(function(){goHome(r);},900);
+        return;
+      }
+      boxes.forEach(function(b){b.value='';b.classList.remove('filled');});
+      boxes[0].focus();
+      showBanner('#otp-banner','Invalid or expired code. Please try again.');
+    }).catch(function(){
+      setLoading(btn,false);
+      showBanner('#otp-banner','Something went wrong. Please try again.');
+    });
+  });
+
+  $('#back').addEventListener('click',function(){
+    backToLogin();hideBanner('#otp-banner');
+    boxes.forEach(function(b){b.value='';b.classList.remove('filled');});
+  });
+
+  $('#resend').addEventListener('click',function(){
+    boxes.forEach(function(b){b.value='';b.classList.remove('filled');});boxes[0].focus();
+    showBanner('#otp-banner','Please sign in again to receive a new code.');
+  });
+
+  // Forgot password -> Frappe's built-in reset
+  $('#forgot').addEventListener('click',function(e){
+    e.preventDefault();
+    var email=$('#email').value.trim();
+    if(!isEmail(email)){$('#f-email').classList.add('invalid');$('#email').focus();return;}
+    var body=new URLSearchParams();body.set('user',email);
+    fetch('/api/method/frappe.core.doctype.user.user.reset_password',{
+      method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded','Accept':'application/json'},
+      body:body.toString(),credentials:'same-origin'
+    }).then(function(){showBanner('#login-banner','If an account exists for that email, a reset link has been sent.');})
+      .catch(function(){showBanner('#login-banner','If an account exists for that email, a reset link has been sent.');});
+  });
+
+  // Email sign-in link (passwordless) -> frappe.www.login.send_login_link
+  $('#email-link-entry').addEventListener('click',function(){
+    var pre=$('#email').value.trim();
+    if(isEmail(pre))$('#el-email').value=pre;
+    hideBanner('#login-banner');hideBanner('#el-banner');
+    $('#el-form-wrap').style.display='block';
+    $('#el-sent').style.display='none';
+    $('#step-login').style.display='none';
+    $('#step-emaillink').style.display='block';
+    $('#el-email').focus();
+  });
+  $('#el-back').addEventListener('click',backToLogin);
+  $('#el-back2').addEventListener('click',backToLogin);
+  $('#el-btn').addEventListener('click',function(){
+    hideBanner('#el-banner');
+    var email=$('#el-email').value.trim();
+    var ok=isEmail(email);
+    $('#f-el').classList.toggle('invalid',!ok);
+    if(!ok)return;
+    var btn=this;setLoading(btn,true);
+    var body=new URLSearchParams();body.set('email',email);
+    fetch('/api/method/frappe.www.login.send_login_link',{
+      method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded','Accept':'application/json'},
+      body:body.toString(),credentials:'same-origin'
+    }).then(function(res){
+      setLoading(btn,false);
+      if(res.ok){
+        $('#el-sent-email').textContent=email;
+        $('#el-form-wrap').style.display='none';
+        $('#el-sent').style.display='block';
+      }else{
+        showBanner('#el-banner','Could not send a link to that address. Please check it and try again.');
+      }
+    }).catch(function(){
+      setLoading(btn,false);
+      showBanner('#el-banner','Something went wrong. Please try again.');
+    });
+  });
+
+  // Internal ERP: no self sign-up
+  var ra=$('#request-access');if(ra)ra.addEventListener('click',function(e){
+    e.preventDefault();showBanner('#login-banner','Please contact your TAAL+ ERP administrator to request access.');
+  });
+})();
+</script>
+{% endraw %}
+</body>
+</html>
