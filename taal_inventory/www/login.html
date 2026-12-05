@@ -280,6 +280,60 @@
     *{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important}
     .reveal{opacity:1;transform:none}
   }
+
+  /* ===== OTP verify animation (uses existing palette only) ===== */
+  .otp-stage{position:relative}
+  #step-otp.vfx-verifying #otp input,
+  #step-otp.vfx-converge #otp input,
+  #step-otp.vfx-verified #otp input{pointer-events:none}
+  /* per-box: angle on the ring, offset to the shared centre, and converge target */
+  #otp input{--R:62px;will-change:transform}
+  #otp input:nth-child(1){--a:0deg;--cx:150px}
+  #otp input:nth-child(2){--a:60deg;--cx:90px}
+  #otp input:nth-child(3){--a:120deg;--cx:30px}
+  #otp input:nth-child(4){--a:180deg;--cx:-30px}
+  #otp input:nth-child(5){--a:240deg;--cx:-90px}
+  #otp input:nth-child(6){--a:300deg;--cx:-150px}
+  /* phase 1: gather into a ring, then one smooth clockwise turn, then settle */
+  #step-otp.vfx-verifying #otp input{animation:otpOrbit .8s linear both}
+  @keyframes otpOrbit{
+    0%{transform:none}
+    16%{transform:translateX(var(--cx)) rotate(var(--a)) translate(var(--R)) rotate(calc(-1 * var(--a)))}
+    84%{transform:translateX(var(--cx)) rotate(calc(var(--a) + 360deg)) translate(var(--R)) rotate(calc(-1 * (var(--a) + 360deg)))}
+    100%{transform:none}
+  }
+  /* phase 2: boxes converge to the centre and fade */
+  #step-otp.vfx-converge #otp input{animation:otpConverge .45s var(--ease) forwards}
+  @keyframes otpConverge{to{transform:translateX(var(--cx)) scale(.35);opacity:0}}
+  /* the single rounded square + pulsing ring */
+  .otp-core{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;opacity:0;transition:opacity .25s ease;pointer-events:none}
+  #step-otp.vfx-converge .otp-core,#step-otp.vfx-verified .otp-core{opacity:1}
+  .otp-sq{position:relative;width:58px;height:58px;border-radius:16px;border:2.5px solid var(--lime-deep);
+    display:flex;align-items:center;justify-content:center;transform:scale(.4);opacity:0;
+    transition:background .3s ease,border-color .3s ease}
+  #step-otp.vfx-converge .otp-sq{animation:otpSqIn .45s var(--ease) forwards}
+  @keyframes otpSqIn{to{transform:scale(1);opacity:1}}
+  .otp-ring{position:absolute;width:58px;height:58px;border-radius:16px;border:2px solid var(--lime);opacity:0}
+  #step-otp.vfx-converge .otp-ring{animation:otpRing .5s var(--ease) .12s both}
+  @keyframes otpRing{0%{transform:scale(1);opacity:.85}100%{transform:scale(2.5);opacity:0}}
+  .otp-check{width:30px;height:30px;color:#fff;opacity:0}
+  /* phase 3: square fills green, tick is drawn */
+  #step-otp.vfx-verified .otp-sq{transform:scale(1);opacity:1;border-color:transparent;
+    background:linear-gradient(135deg,var(--lime),var(--lime-deep))}
+  #step-otp.vfx-verified .otp-ring{display:none}
+  #step-otp.vfx-verified .otp-check{opacity:1}
+  #step-otp.vfx-verified .otp-check path{stroke-dasharray:32;stroke-dashoffset:32;animation:draw .5s .05s forwards var(--ease)}
+  /* heading, button and card take the existing green on success */
+  #step-otp.vfx-verified .step-head h2{color:var(--link)}
+  .btn.ok{background:linear-gradient(135deg,var(--lime),var(--lime-deep));
+    box-shadow:0 12px 26px -12px rgba(110,127,22,.7);color:var(--green-ink);cursor:default}
+  .btn.ok::after{display:none}
+  .card.ok{background:linear-gradient(rgba(172,195,35,.10),rgba(172,195,35,.10)),var(--card-bg);
+    border-color:rgba(172,195,35,.42);box-shadow:0 34px 80px -30px rgba(110,127,22,.5);
+    transition:background .6s ease,border-color .6s ease,box-shadow .6s ease}
+  /* hide resend / back once verification is confirmed */
+  #step-otp.vfx-converge .resend,#step-otp.vfx-converge .back,
+  #step-otp.vfx-verified .resend,#step-otp.vfx-verified .back{opacity:0;pointer-events:none;transition:opacity .3s ease}
 </style>
 {% endraw %}
 </head>
@@ -353,8 +407,14 @@
         <div id="step-otp">
           <div class="step-head"><h2>Verify it's you</h2><p>Enter the 6-digit verification code to continue.</p></div>
           <div class="banner" id="otp-banner"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg><span>Enter all 6 digits of your code.</span></div>
-          <div class="otp" id="otp">
-            <input type="text" inputmode="numeric" maxlength="1" /><input type="text" inputmode="numeric" maxlength="1" /><input type="text" inputmode="numeric" maxlength="1" /><input type="text" inputmode="numeric" maxlength="1" /><input type="text" inputmode="numeric" maxlength="1" /><input type="text" inputmode="numeric" maxlength="1" />
+          <div class="otp-stage" id="otp-stage">
+            <div class="otp" id="otp">
+              <input type="text" inputmode="numeric" maxlength="1" /><input type="text" inputmode="numeric" maxlength="1" /><input type="text" inputmode="numeric" maxlength="1" /><input type="text" inputmode="numeric" maxlength="1" /><input type="text" inputmode="numeric" maxlength="1" /><input type="text" inputmode="numeric" maxlength="1" />
+            </div>
+            <div class="otp-core" id="otp-core" aria-hidden="true">
+              <span class="otp-ring"></span>
+              <span class="otp-sq"><svg class="otp-check" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span>
+            </div>
           </div>
           <button type="button" class="btn" id="otp-btn" style="margin-top:20px"><span class="spinner"></span><span class="btn-label">Verify &amp; sign in</span></button>
           <p class="resend">Didn't get it? <button type="button" id="resend">Resend code</button></p>
@@ -501,29 +561,62 @@
       (boxes[d.length]||boxes[5]).focus();});
   });
 
-  // STEP 2: verify the one-time code
+  // STEP 2: verify the one-time code, with the verify animation
+  var prefersReduced=false;
+  try{prefersReduced=matchMedia('(prefers-reduced-motion: reduce)').matches;}catch(e){}
+
+  function resetOtpAnim(){
+    var step=$('#step-otp'),btn=$('#otp-btn'),lbl=btn.querySelector('.btn-label');
+    step.classList.remove('vfx-verifying','vfx-converge','vfx-verified');
+    var card=step.closest('.card');if(card)card.classList.remove('ok');
+    btn.classList.remove('ok');btn.disabled=false;
+    if(lbl)lbl.textContent='Verify & sign in';
+    var h=step.querySelector('.step-head h2');if(h)h.textContent="Verify it's you";
+    var p=step.querySelector('.step-head p');if(p)p.textContent='Enter the 6-digit verification code to continue.';
+  }
+
+  // Plays only after the server confirms the code
+  function playVerified(r){
+    var step=$('#step-otp'),btn=$('#otp-btn'),lbl=btn.querySelector('.btn-label');
+    var card=step.closest('.card');
+    step.classList.remove('vfx-verifying');
+    step.classList.add('vfx-converge');                 // boxes converge, square + ring pulse
+    if(card)card.classList.add('ok');              // card takes the green
+    setTimeout(function(){
+      step.classList.add('vfx-verified');              // tick drawn, heading + button go green
+      setLoading(btn,false);
+      btn.classList.add('ok');btn.disabled=true;
+      if(lbl)lbl.textContent='Verified & Secured';
+      var h=step.querySelector('.step-head h2');if(h)h.textContent='Verified Successfully';
+      var p=step.querySelector('.step-head p');if(p)p.textContent='Your security verification code has been confirmed.';
+    }, prefersReduced?0:520);
+    setTimeout(function(){goHome(r);}, prefersReduced?500:1200);   // then redirect
+  }
+
   $('#otp-btn').addEventListener('click',function(){
     var code=boxes.map(function(b){return b.value}).join('');
     if(code.length<6){showBanner('#otp-banner','Enter all 6 digits of your code.');return;}
-    hideBanner('#otp-banner');var btn=this;setLoading(btn,true);
-    apiLogin({usr:curUsr,pwd:curPwd,otp:code,tmp_id:tmpId}).then(function(r){
-      setLoading(btn,false);
-      if(isLoggedIn(r)){
-        $('#success').classList.add('show');
-        setTimeout(function(){goHome(r);},900);
-        return;
-      }
+    hideBanner('#otp-banner');
+    var btn=this,step=$('#step-otp'),lbl=btn.querySelector('.btn-label');
+    setLoading(btn,true);if(lbl)lbl.textContent='Verifying…';   // phase 1 label
+    step.classList.add('vfx-verifying');                            // boxes gather into a ring and orbit clockwise
+    boxes.forEach(function(b){b.blur();});
+    var minWait=new Promise(function(res){setTimeout(res, prefersReduced?250:820);});
+    var call=apiLogin({usr:curUsr,pwd:curPwd,otp:code,tmp_id:tmpId})
+               .then(function(r){return r;},function(){return {__err:1};});
+    Promise.all([call,minWait]).then(function(arr){
+      var r=arr[0];
+      if(r&&!r.__err&&isLoggedIn(r)){playVerified(r);return;}   // success -> animation
+      step.classList.remove('vfx-verifying');                       // failure -> back to normal
+      setLoading(btn,false);if(lbl)lbl.textContent='Verify & sign in';
       boxes.forEach(function(b){b.value='';b.classList.remove('filled');});
       boxes[0].focus();
-      showBanner('#otp-banner','Invalid or expired code. Please try again.');
-    }).catch(function(){
-      setLoading(btn,false);
-      showBanner('#otp-banner','Something went wrong. Please try again.');
+      showBanner('#otp-banner', (r&&r.__err)?'Something went wrong. Please try again.':'Invalid or expired code. Please try again.');
     });
   });
 
   $('#back').addEventListener('click',function(){
-    backToLogin();hideBanner('#otp-banner');
+    backToLogin();hideBanner('#otp-banner');resetOtpAnim();
     boxes.forEach(function(b){b.value='';b.classList.remove('filled');});
   });
 
