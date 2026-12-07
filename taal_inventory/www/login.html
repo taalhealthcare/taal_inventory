@@ -603,15 +603,15 @@
     boxes.forEach(function(b){b.blur();});
     var minWait=new Promise(function(res){setTimeout(res, prefersReduced?250:820);});
     var call=apiLogin({usr:curUsr,pwd:curPwd,otp:code,tmp_id:tmpId})
-               .then(function(r){return r;},function(){return {__err:1};});
+               .then(function(r){return r;},function(){return {errored:1};});
     Promise.all([call,minWait]).then(function(arr){
       var r=arr[0];
-      if(r&&!r.__err&&isLoggedIn(r)){playVerified(r);return;}   // success -> animation
+      if(r&&!r.errored&&isLoggedIn(r)){playVerified(r);return;}   // success -> animation
       step.classList.remove('vfx-verifying');                       // failure -> back to normal
       setLoading(btn,false);if(lbl)lbl.textContent='Verify & sign in';
       boxes.forEach(function(b){b.value='';b.classList.remove('filled');});
       boxes[0].focus();
-      showBanner('#otp-banner', (r&&r.__err)?'Something went wrong. Please try again.':'Invalid or expired code. Please try again.');
+      showBanner('#otp-banner', (r&&r.errored)?'Something went wrong. Please try again.':'Invalid or expired code. Please try again.');
     });
   });
 
