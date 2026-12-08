@@ -295,7 +295,7 @@
   #otp input:nth-child(5){--a:240deg;--cx:-90px}
   #otp input:nth-child(6){--a:300deg;--cx:-150px}
   /* phase 1: gather into a ring, then one smooth clockwise turn, then settle */
-  #step-otp.vfx-verifying #otp input{animation:otpOrbit .8s linear both}
+  #step-otp.vfx-verifying #otp input{animation:otpOrbit .4s linear both}
   @keyframes otpOrbit{
     0%{transform:none}
     16%{transform:translateX(var(--cx)) rotate(var(--a)) translate(var(--R)) rotate(calc(-1 * var(--a)))}
@@ -303,7 +303,7 @@
     100%{transform:none}
   }
   /* phase 2: boxes converge to the centre and fade */
-  #step-otp.vfx-converge #otp input{animation:otpConverge .45s var(--ease) forwards}
+  #step-otp.vfx-converge #otp input{animation:otpConverge .3s var(--ease) forwards}
   @keyframes otpConverge{to{transform:translateX(var(--cx)) scale(.35);opacity:0}}
   /* the single rounded square + pulsing ring */
   .otp-core{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;opacity:0;transition:opacity .25s ease;pointer-events:none}
@@ -311,10 +311,10 @@
   .otp-sq{position:relative;width:58px;height:58px;border-radius:16px;border:2.5px solid var(--lime-deep);
     display:flex;align-items:center;justify-content:center;transform:scale(.4);opacity:0;
     transition:background .3s ease,border-color .3s ease}
-  #step-otp.vfx-converge .otp-sq{animation:otpSqIn .45s var(--ease) forwards}
+  #step-otp.vfx-converge .otp-sq{animation:otpSqIn .3s var(--ease) forwards}
   @keyframes otpSqIn{to{transform:scale(1);opacity:1}}
   .otp-ring{position:absolute;width:58px;height:58px;border-radius:16px;border:2px solid var(--lime);opacity:0}
-  #step-otp.vfx-converge .otp-ring{animation:otpRing .5s var(--ease) .12s both}
+  #step-otp.vfx-converge .otp-ring{animation:otpRing .4s var(--ease) .08s both}
   @keyframes otpRing{0%{transform:scale(1);opacity:.85}100%{transform:scale(2.5);opacity:0}}
   .otp-check{width:30px;height:30px;color:#fff;opacity:0}
   /* phase 3: square fills green, tick is drawn */
@@ -577,20 +577,10 @@
 
   // Plays only after the server confirms the code
   function playVerified(r){
-    var step=$('#step-otp'),btn=$('#otp-btn'),lbl=btn.querySelector('.btn-label');
-    var card=step.closest('.card');
+    var step=$('#step-otp');
     step.classList.remove('vfx-verifying');
-    step.classList.add('vfx-converge');                 // boxes converge, square + ring pulse
-    if(card)card.classList.add('ok');              // card takes the green
-    setTimeout(function(){
-      step.classList.add('vfx-verified');              // tick drawn, heading + button go green
-      setLoading(btn,false);
-      btn.classList.add('ok');btn.disabled=true;
-      if(lbl)lbl.textContent='Verified & Secured';
-      var h=step.querySelector('.step-head h2');if(h)h.textContent='Verified Successfully';
-      var p=step.querySelector('.step-head p');if(p)p.textContent='Your security verification code has been confirmed.';
-    }, prefersReduced?0:520);
-    setTimeout(function(){goHome(r);}, prefersReduced?500:1200);   // then redirect
+    step.classList.add('vfx-converge');            // boxes collapse into the centre with a pulse
+    setTimeout(function(){goHome(r);}, prefersReduced?300:500);   // then straight into ERPNext
   }
 
   $('#otp-btn').addEventListener('click',function(){
@@ -601,7 +591,7 @@
     setLoading(btn,true);if(lbl)lbl.textContent='Verifying…';   // phase 1 label
     step.classList.add('vfx-verifying');                            // boxes gather into a ring and orbit clockwise
     boxes.forEach(function(b){b.blur();});
-    var minWait=new Promise(function(res){setTimeout(res, prefersReduced?250:820);});
+    var minWait=new Promise(function(res){setTimeout(res, prefersReduced?250:400);});
     var call=apiLogin({usr:curUsr,pwd:curPwd,otp:code,tmp_id:tmpId})
                .then(function(r){return r;},function(){return {errored:1};});
     Promise.all([call,minWait]).then(function(arr){
