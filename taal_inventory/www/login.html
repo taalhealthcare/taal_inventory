@@ -511,7 +511,17 @@
     });
   }
   function isLoggedIn(r){return r.ok&&r.data&&(r.data.message==='Logged In'||!!r.data.home_page);}
-  function goHome(r){window.location.href=(r.data&&r.data.home_page)?r.data.home_page:'/app';}
+  // Honour ?redirect-to= (same site only), e.g. the Claude/OAuth sign-in returns to its consent page.
+  function safeRedirect(){
+    try{
+      var to=new URLSearchParams(window.location.search).get('redirect-to');
+      if(!to) return null;
+      var u=new URL(to, window.location.origin);
+      if(u.origin!==window.location.origin) return null;
+      return u.pathname+u.search+u.hash;
+    }catch(e){return null;}
+  }
+  function goHome(r){var to=safeRedirect();window.location.href=to||((r.data&&r.data.home_page)?r.data.home_page:'/app');}
 
   function backToLogin(){
     $('#step-emaillink').style.display='none';
