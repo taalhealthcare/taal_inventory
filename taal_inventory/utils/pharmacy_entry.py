@@ -22,7 +22,7 @@ import re
 
 import frappe
 from frappe import _
-from frappe.utils import cint, flt
+from frappe.utils import cint, flt, nowtime
 
 ENTRY = "Pharmacy Entry"
 DEFAULT_COMPANY = "Taalplus CHC Private Limited"
@@ -454,6 +454,9 @@ def validate_entry(doc):
         return
 
     doc.patient_name = _clean(doc.patient_name)
+    if doc.is_new():
+        # The moment of saving, not the moment the form was opened.
+        doc.entry_time = nowtime()
     if not doc.entered_by:
         doc.entered_by = frappe.session.user
     if not doc.company:

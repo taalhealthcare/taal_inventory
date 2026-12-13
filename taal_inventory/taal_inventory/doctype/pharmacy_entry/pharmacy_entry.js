@@ -31,6 +31,7 @@ frappe.ui.form.on("Pharmacy Entry", {
 			setTimeout(() => pe_focus(frm, "mobile_no"), 400);
 		} else {
 			frm.add_custom_button(__("New Entry"), () => frappe.new_doc("Pharmacy Entry"));
+			pe_courier_buttons(frm);
 			// Load the saved address and last visit for this patient once,
 			// so an address edit on an old entry is also checked.
 			if (!frm._pe_loaded && (frm.doc.customer || frm.doc.mobile_no) && !frm.doc.is_imported) {
@@ -498,4 +499,50 @@ function pe_focus(frm, fieldname) {
 		return;
 	}
 	if (f.$input) f.$input.focus();
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Courier buttons on a saved parcel: print its label, mark it dispatched
+// ─────────────────────────────────────────────────────────────────────────────
+
+const PE_LABELS_API = "taal_inventory.utils.pharmacy_labels.";
+
+function pe_courier_buttons(frm) {
+	if (frm.doc.is_imported || frm.doc.delivery_type !== "Courier" || frm.is_dirty()) return;
+	const group = __("Courier");
+
+	frm.add_custom_button(__("Print Label"), () => {
+		const url = "/api/method/" + PE_LABELS_API + "download_labels?names=" +
+			encodeURIComponent(JSON.stringify([frm.doc.name]));
+		window.open(url, "_blank");
+		if (frm.doc.courier_status !== "Booked") return;
+		setTimeout(() => {
+			frappe.confirm(__("Did the label print correctly? Click Yes to mark this parcel as 'Label Printed'."), () =>
+				frappe.call({
+					method: PE_LABELS_API + "mark_labels_printed",
+					args: { names: [frm.doc.name] },
+					callback: () => frm.reload_doc(),
+				})
+			);
+		}, 800);
+	}, group);
+
+	if (frm.doc.courier_status !== "Dispatched") {
+		frm.add_custom_button(__("Mark Dispatched"), () => {
+			frappe.prompt(
+				[{ fieldtype: "Data", fieldname: "awb_number", label: __("AWB / Docket Number"), reqd: 1, default: frm.doc.awb_number || "" }],
+				(v) =>
+					frappe.call({
+						method: PE_LABELS_API + "save_awb_and_dispatch",
+						args: { rows: [{ name: frm.doc.name, awb_number: v.awb_number }] },
+						callback: () => {
+							frappe.show_alert({ message: __("Parcel marked Dispatched."), indicator: "green" }, 3);
+							frm.reload_doc();
+						},
+					}),
+				__("Mark Dispatched"),
+				__("Save")
+			);
+		}, group);
+	}
 }
