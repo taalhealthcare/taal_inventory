@@ -1,0 +1,564 @@
+{
+ "actions": [],
+ "allow_rename": 0,
+ "creation": "2026-12-13 10:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "section_patient",
+  "mobile_no",
+  "patient_name",
+  "customer",
+  "last_visit_html",
+  "repeat_last_visit",
+  "column_break_patient",
+  "entry_date",
+  "delivery_type",
+  "collected_by",
+  "company",
+  "section_proxy",
+  "proxy_name",
+  "column_break_proxy_1",
+  "proxy_relation",
+  "column_break_proxy_2",
+  "proxy_mobile",
+  "section_medicines",
+  "items",
+  "medicine_count",
+  "column_break_totals",
+  "medicines_total",
+  "grand_total",
+  "section_payment",
+  "payment_mode",
+  "received_in",
+  "column_break_payment",
+  "amount_paid",
+  "balance_amount",
+  "section_referral",
+  "referring_doctor",
+  "column_break_referral",
+  "patient_source",
+  "section_remarks",
+  "remarks",
+  "section_courier",
+  "address_line1",
+  "address_line2",
+  "city",
+  "column_break_address",
+  "pincode",
+  "state",
+  "country",
+  "section_shipping",
+  "courier_partner",
+  "courier_partner_other",
+  "awb_number",
+  "column_break_shipping",
+  "free_shipping",
+  "shipping_charge",
+  "column_break_status",
+  "courier_status",
+  "label_printed_on",
+  "dispatched_on",
+  "section_links",
+  "sales_invoice",
+  "profile_address",
+  "address_choice",
+  "address_action",
+  "column_break_links",
+  "entered_by",
+  "entry_time",
+  "currency",
+  "section_import",
+  "is_imported",
+  "tally_entry_done",
+  "column_break_import",
+  "import_source",
+  "import_row_ref"
+ ],
+ "fields": [
+  {
+   "fieldname": "section_patient",
+   "fieldtype": "Section Break",
+   "label": "Patient"
+  },
+  {
+   "fieldname": "mobile_no",
+   "fieldtype": "Data",
+   "label": "Mobile Number",
+   "bold": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "in_global_search": 1,
+   "length": 20,
+   "description": "Type the 10-digit mobile number first. Known patients fill in automatically."
+  },
+  {
+   "fieldname": "patient_name",
+   "fieldtype": "Data",
+   "label": "Patient Name",
+   "reqd": 1,
+   "bold": 1,
+   "in_list_view": 1,
+   "in_global_search": 1
+  },
+  {
+   "fieldname": "customer",
+   "fieldtype": "Link",
+   "label": "Search Patient by Name",
+   "options": "Customer",
+   "in_standard_filter": 1,
+   "description": "Or search an existing patient by name here."
+  },
+  {
+   "fieldname": "last_visit_html",
+   "fieldtype": "HTML",
+   "label": "Last Visit"
+  },
+  {
+   "fieldname": "repeat_last_visit",
+   "fieldtype": "Button",
+   "label": "Repeat Last Visit"
+  },
+  {
+   "fieldname": "column_break_patient",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "entry_date",
+   "fieldtype": "Date",
+   "label": "Date",
+   "reqd": 1,
+   "default": "Today",
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "delivery_type",
+   "fieldtype": "Select",
+   "label": "Delivery",
+   "options": "Walk-In\nCourier",
+   "default": "Walk-In",
+   "reqd": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "collected_by",
+   "fieldtype": "Select",
+   "label": "Collected By",
+   "options": "Self\nProxy",
+   "default": "Self",
+   "depends_on": "eval:doc.delivery_type=='Walk-In'"
+  },
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "label": "Company",
+   "options": "Company",
+   "reqd": 1,
+   "default": "Taalplus CHC Private Limited",
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "section_proxy",
+   "fieldtype": "Section Break",
+   "label": "Person Collecting on Behalf of the Patient",
+   "depends_on": "eval:doc.delivery_type=='Walk-In' && doc.collected_by=='Proxy'"
+  },
+  {
+   "fieldname": "proxy_name",
+   "fieldtype": "Data",
+   "label": "Name of Person Collecting",
+   "mandatory_depends_on": "eval:doc.delivery_type=='Walk-In' && doc.collected_by=='Proxy' && !doc.is_imported"
+  },
+  {
+   "fieldname": "column_break_proxy_1",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "proxy_relation",
+   "fieldtype": "Select",
+   "label": "Relation with Patient",
+   "options": "\nSpouse / Partner\nFather\nMother\nSon\nDaughter\nBrother\nSister\nOther Relative\nFriend\nCaregiver\nOther",
+   "mandatory_depends_on": "eval:doc.delivery_type=='Walk-In' && doc.collected_by=='Proxy' && !doc.is_imported"
+  },
+  {
+   "fieldname": "column_break_proxy_2",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "proxy_mobile",
+   "fieldtype": "Data",
+   "label": "Their Mobile Number",
+   "length": 20,
+   "mandatory_depends_on": "eval:doc.delivery_type=='Walk-In' && doc.collected_by=='Proxy' && !doc.is_imported"
+  },
+  {
+   "fieldname": "section_medicines",
+   "fieldtype": "Section Break",
+   "label": "Medicines"
+  },
+  {
+   "fieldname": "items",
+   "fieldtype": "Table",
+   "label": "Medicines",
+   "options": "Pharmacy Entry Item"
+  },
+  {
+   "fieldname": "medicine_count",
+   "fieldtype": "Int",
+   "label": "No. of Medicines",
+   "read_only": 1,
+   "description": "Counted automatically (the old 'Duplication' column)."
+  },
+  {
+   "fieldname": "column_break_totals",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "medicines_total",
+   "fieldtype": "Currency",
+   "label": "Medicines Total",
+   "options": "currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "grand_total",
+   "fieldtype": "Currency",
+   "label": "Total to Pay",
+   "options": "currency",
+   "read_only": 1,
+   "bold": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "section_payment",
+   "fieldtype": "Section Break",
+   "label": "Payment"
+  },
+  {
+   "fieldname": "payment_mode",
+   "fieldtype": "Select",
+   "label": "Payment Mode",
+   "options": "Cash\nOnline\nCard\nCredit\nPart Payment\nCOD\nPrepaid\nStock Return",
+   "default": "Cash",
+   "reqd": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "received_in",
+   "fieldtype": "Select",
+   "label": "Received In",
+   "options": "\nICICI\nHDFC\nStandard Chartered\nRazorpay\nCashfree\nShipRocket\nDTDC\nOther",
+   "depends_on": "eval:['Online','Card','Prepaid','COD','Part Payment'].includes(doc.payment_mode)"
+  },
+  {
+   "fieldname": "column_break_payment",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "amount_paid",
+   "fieldtype": "Currency",
+   "label": "Amount Paid Now",
+   "options": "currency",
+   "read_only_depends_on": "eval:doc.payment_mode!='Part Payment'",
+   "mandatory_depends_on": "eval:doc.payment_mode=='Part Payment' && !doc.is_imported"
+  },
+  {
+   "fieldname": "balance_amount",
+   "fieldtype": "Currency",
+   "label": "Balance",
+   "options": "currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "section_referral",
+   "fieldtype": "Section Break",
+   "label": "Doctor and Source"
+  },
+  {
+   "fieldname": "referring_doctor",
+   "fieldtype": "Link",
+   "label": "Referring Doctor",
+   "options": "Referring Doctor",
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "column_break_referral",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "patient_source",
+   "fieldtype": "Link",
+   "label": "Patient Source",
+   "options": "Patient Source",
+   "in_standard_filter": 1,
+   "description": "How the patient came to know about TAAL+."
+  },
+  {
+   "fieldname": "section_remarks",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "remarks",
+   "fieldtype": "Small Text",
+   "label": "Remarks"
+  },
+  {
+   "fieldname": "section_courier",
+   "fieldtype": "Section Break",
+   "label": "Courier Address",
+   "depends_on": "eval:doc.delivery_type=='Courier'"
+  },
+  {
+   "fieldname": "address_line1",
+   "fieldtype": "Data",
+   "label": "Address Line 1",
+   "length": 240,
+   "mandatory_depends_on": "eval:doc.delivery_type=='Courier' && !doc.is_imported"
+  },
+  {
+   "fieldname": "address_line2",
+   "fieldtype": "Data",
+   "label": "Address Line 2",
+   "length": 240
+  },
+  {
+   "fieldname": "city",
+   "fieldtype": "Data",
+   "label": "City / Town",
+   "mandatory_depends_on": "eval:doc.delivery_type=='Courier' && !doc.is_imported"
+  },
+  {
+   "fieldname": "column_break_address",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "pincode",
+   "fieldtype": "Data",
+   "label": "Pincode",
+   "length": 10,
+   "mandatory_depends_on": "eval:doc.delivery_type=='Courier' && doc.country=='India' && !doc.is_imported",
+   "description": "Typing the 6-digit pincode fills the State."
+  },
+  {
+   "fieldname": "state",
+   "fieldtype": "Autocomplete",
+   "label": "State",
+   "options": "Andaman and Nicobar Islands\nAndhra Pradesh\nArunachal Pradesh\nAssam\nBihar\nChandigarh\nChhattisgarh\nDadra and Nagar Haveli and Daman and Diu\nDelhi\nGoa\nGujarat\nHaryana\nHimachal Pradesh\nJammu and Kashmir\nJharkhand\nKarnataka\nKerala\nLadakh\nLakshadweep Islands\nMadhya Pradesh\nMaharashtra\nManipur\nMeghalaya\nMizoram\nNagaland\nOdisha\nOther Territory\nPuducherry\nPunjab\nRajasthan\nSikkim\nTamil Nadu\nTelangana\nTripura\nUttar Pradesh\nUttarakhand\nWest Bengal",
+   "mandatory_depends_on": "eval:doc.delivery_type=='Courier' && doc.country=='India' && !doc.is_imported"
+  },
+  {
+   "fieldname": "country",
+   "fieldtype": "Link",
+   "label": "Country",
+   "options": "Country",
+   "default": "India"
+  },
+  {
+   "fieldname": "section_shipping",
+   "fieldtype": "Section Break",
+   "label": "Courier Details",
+   "depends_on": "eval:doc.delivery_type=='Courier'"
+  },
+  {
+   "fieldname": "courier_partner",
+   "fieldtype": "Select",
+   "label": "Courier Partner",
+   "options": "DTDC\nShipRocket\nPorter\nOther",
+   "default": "DTDC"
+  },
+  {
+   "fieldname": "courier_partner_other",
+   "fieldtype": "Data",
+   "label": "Other Courier Name",
+   "depends_on": "eval:doc.courier_partner=='Other'"
+  },
+  {
+   "fieldname": "awb_number",
+   "fieldtype": "Data",
+   "label": "AWB / Docket Number",
+   "in_global_search": 1
+  },
+  {
+   "fieldname": "column_break_shipping",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "free_shipping",
+   "fieldtype": "Check",
+   "label": "Free Shipping",
+   "default": "0"
+  },
+  {
+   "fieldname": "shipping_charge",
+   "fieldtype": "Currency",
+   "label": "Shipping Charge",
+   "options": "currency",
+   "depends_on": "eval:!doc.free_shipping",
+   "non_negative": 1
+  },
+  {
+   "fieldname": "column_break_status",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "courier_status",
+   "fieldtype": "Select",
+   "label": "Courier Status",
+   "options": "\nBooked\nLabel Printed\nDispatched",
+   "read_only": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "label_printed_on",
+   "fieldtype": "Datetime",
+   "label": "Label Printed On",
+   "read_only": 1
+  },
+  {
+   "fieldname": "dispatched_on",
+   "fieldtype": "Datetime",
+   "label": "Dispatched On",
+   "read_only": 1
+  },
+  {
+   "fieldname": "section_links",
+   "fieldtype": "Section Break",
+   "label": "Links",
+   "collapsible": 1
+  },
+  {
+   "fieldname": "sales_invoice",
+   "fieldtype": "Link",
+   "label": "Sales Invoice",
+   "options": "Sales Invoice",
+   "read_only": 1
+  },
+  {
+   "fieldname": "profile_address",
+   "fieldtype": "Link",
+   "label": "Patient's Saved Address",
+   "options": "Address",
+   "read_only": 1
+  },
+  {
+   "fieldname": "address_choice",
+   "fieldtype": "Select",
+   "label": "Address Choice",
+   "options": "\nSaved to profile\nThis entry only",
+   "read_only": 1
+  },
+  {
+   "fieldname": "address_action",
+   "fieldtype": "Data",
+   "label": "Address Action",
+   "hidden": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "column_break_links",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "entered_by",
+   "fieldtype": "Link",
+   "label": "Entered By",
+   "options": "User",
+   "read_only": 1,
+   "default": "__user"
+  },
+  {
+   "fieldname": "entry_time",
+   "fieldtype": "Time",
+   "label": "Entry Time",
+   "read_only": 1,
+   "default": "Now"
+  },
+  {
+   "fieldname": "currency",
+   "fieldtype": "Link",
+   "label": "Currency",
+   "options": "Currency",
+   "default": "INR",
+   "hidden": 1
+  },
+  {
+   "fieldname": "section_import",
+   "fieldtype": "Section Break",
+   "label": "Imported History",
+   "collapsible": 1,
+   "depends_on": "eval:doc.is_imported"
+  },
+  {
+   "fieldname": "is_imported",
+   "fieldtype": "Check",
+   "label": "Imported From Old Register",
+   "read_only": 1,
+   "default": "0"
+  },
+  {
+   "fieldname": "tally_entry_done",
+   "fieldtype": "Check",
+   "label": "Tally Entry Done",
+   "read_only": 1,
+   "default": "0"
+  },
+  {
+   "fieldname": "column_break_import",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "import_source",
+   "fieldtype": "Data",
+   "label": "Import Source",
+   "read_only": 1
+  },
+  {
+   "fieldname": "import_row_ref",
+   "fieldtype": "Data",
+   "label": "Import Row Reference",
+   "read_only": 1
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "links": [],
+ "modified": "2026-12-13 10:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Taal Inventory",
+ "name": "Pharmacy Entry",
+ "owner": "Administrator",
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "autoname": "PE-.YYYY.-.#####",
+ "naming_rule": "Expression (old style)",
+ "title_field": "patient_name",
+ "show_title_field_in_link": 1,
+ "search_fields": "patient_name,mobile_no,entry_date",
+ "track_changes": 1,
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "print": 1,
+   "email": 1,
+   "report": 1,
+   "export": 1,
+   "share": 1
+  },
+  {
+   "role": "Pharmacist",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "print": 1,
+   "email": 1,
+   "report": 1,
+   "export": 1
+  }
+ ]
+}

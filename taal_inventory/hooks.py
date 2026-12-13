@@ -26,6 +26,12 @@ before_request = [
 ]
 before_job     = ["taal_inventory.utils.wc_status_patch.apply"]
 
+# Pharmacy Entry: creates the "Pharmacist" role before the DocTypes sync,
+# then grants its read access and seeds the Patient Source and Referring
+# Doctor lists. Both are safe to run on every migrate.
+before_migrate = ["taal_inventory.utils.pharmacy_entry_setup.before_migrate"]
+after_migrate  = ["taal_inventory.utils.pharmacy_entry_setup.after_migrate"]
+
 doctype_js = {
     "Stock Receipt":  "public/js/stock_receipt.js",
     "Sales Invoice":  "public/js/sales_invoice.js",
