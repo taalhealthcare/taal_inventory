@@ -373,6 +373,11 @@ def validate(doc, method=None):
     """
     if doc.docstatus == 2:
         return
+    if doc.flags.get("skip_pharmacy_stock"):
+        # Set only by utils/tally_sales_import for historic invoices that
+        # must not touch today's batches (draft creation, or submit with
+        # stock=0). Normal invoices never carry this flag.
+        return
     if not _batch_field_installed():
         frappe.log_error(
             "custom_pharmacy_batch is not installed on Sales Invoice Item. "
@@ -486,6 +491,10 @@ def on_submit(doc, method):
     a legitimate batch with enough stock. If the batch field is not
     installed yet, the old FEFO engine is used instead.
     """
+    if doc.flags.get("skip_pharmacy_stock"):
+        # See validate(): historic import submitted without stock movement.
+        return
+
     company_cogs_totals = {}
     use_chosen_batch    = _batch_field_installed()
 
@@ -927,6 +936,9 @@ def _company_balance(pi_name, company):
 
 def _check_notify(pi_name, new_stock):
     """Fire notifications if stock crosses thresholds."""
+    if frappe.flags.get("in_tally_import"):
+        # Bulk historic import: one alert per row would flood WhatsApp/email.
+        return
     from taal_inventory.utils.notifications import send_stock_alert
     pi = frappe.get_doc("Pharmacy Item", pi_name)
 
