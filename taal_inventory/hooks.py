@@ -46,6 +46,10 @@ scheduler_events = {
         "0 7 1 * *": [
             "taal_inventory.utils.gst_sales_dashboard.send_monthly_gst_email"
         ],
+        # Pharmacy Entry (each one can be switched off in Pharmacy Entry Settings)
+        "30 18 * * *": ["taal_inventory.utils.pharmacy_notifications.label_reminder"],
+        "0 10 * * *":  ["taal_inventory.utils.pharmacy_notifications.dispatch_reminder"],
+        "0 20 * * *":  ["taal_inventory.utils.pharmacy_notifications.daily_summary"],
     },
     "daily": [
         "taal_inventory.tasks.check_expiry_alerts",
@@ -70,7 +74,13 @@ doc_events = {
         # fits its remaining_qty. Runs on save and again on submit.
         "validate":  "taal_inventory.events.sales_invoice.validate",
         "on_submit": "taal_inventory.events.sales_invoice.on_submit",
-        "on_cancel": "taal_inventory.events.sales_invoice.on_cancel",
+        "on_cancel": [
+            "taal_inventory.events.sales_invoice.on_cancel",
+            # Frees the Pharmacy Entry that created this invoice, so a new
+            # draft can be made from it. Never raises.
+            "taal_inventory.utils.pharmacy_invoice.unlink_sales_invoice",
+        ],
+        "on_trash": "taal_inventory.utils.pharmacy_invoice.unlink_sales_invoice",
     },
     "Purchase Invoice": {
         # Pharmacy-only guard: blocks any item that has no Pharmacy Item

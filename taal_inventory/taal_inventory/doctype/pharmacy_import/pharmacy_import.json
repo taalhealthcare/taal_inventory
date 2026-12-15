@@ -1,0 +1,136 @@
+{
+ "actions": [],
+ "allow_rename": 0,
+ "creation": "2026-12-13 10:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "import_file",
+  "status",
+  "column_break_1",
+  "entries_created",
+  "customers_linked",
+  "customers_created",
+  "items_created",
+  "archive_rows",
+  "section_report",
+  "test_report",
+  "test_report_html",
+  "section_log",
+  "import_log",
+  "created_customers"
+ ],
+ "fields": [
+  {
+   "fieldname": "import_file",
+   "fieldtype": "Attach",
+   "label": "Import Workbook",
+   "reqd": 1,
+   "description": "Upload the reviewed 'Pharmacy History Import.xlsx'."
+  },
+  {
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "label": "Status",
+   "options": "Draft\nTest Run OK\nTest Run Has Problems\nQueued\nImporting\nCompleted\nFailed\nUndone",
+   "default": "Draft",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "column_break_1",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "entries_created",
+   "fieldtype": "Int",
+   "label": "Entries Created",
+   "read_only": 1
+  },
+  {
+   "fieldname": "customers_linked",
+   "fieldtype": "Int",
+   "label": "Customers Linked",
+   "read_only": 1
+  },
+  {
+   "fieldname": "customers_created",
+   "fieldtype": "Int",
+   "label": "Customers Created",
+   "read_only": 1
+  },
+  {
+   "fieldname": "items_created",
+   "fieldtype": "Int",
+   "label": "Pharmacy Items Created",
+   "read_only": 1
+  },
+  {
+   "fieldname": "archive_rows",
+   "fieldtype": "Int",
+   "label": "Rows Archived",
+   "read_only": 1
+  },
+  {
+   "fieldname": "section_report",
+   "fieldtype": "Section Break",
+   "label": "Test Run Report"
+  },
+  {
+   "fieldname": "test_report",
+   "fieldtype": "HTML",
+   "label": "Test Run Report"
+  },
+  {
+   "fieldname": "test_report_html",
+   "fieldtype": "Long Text",
+   "label": "Test Report (stored)",
+   "read_only": 1,
+   "hidden": 1
+  },
+  {
+   "fieldname": "section_log",
+   "fieldtype": "Section Break",
+   "label": "Import Log",
+   "collapsible": 1
+  },
+  {
+   "fieldname": "import_log",
+   "fieldtype": "Long Text",
+   "label": "Import Log",
+   "read_only": 1
+  },
+  {
+   "fieldname": "created_customers",
+   "fieldtype": "Long Text",
+   "label": "Customers Created by this Import",
+   "read_only": 1
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "links": [],
+ "modified": "2026-12-13 10:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Taal Inventory",
+ "name": "Pharmacy Import",
+ "owner": "Administrator",
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "autoname": "PIMP-.YYYY.-.###",
+ "naming_rule": "Expression (old style)",
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "print": 1,
+   "email": 1,
+   "report": 1,
+   "export": 1,
+   "share": 1
+  }
+ ]
+}

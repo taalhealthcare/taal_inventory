@@ -266,4 +266,10 @@ def save_awb_and_dispatch(rows):
             "dispatched_on": now_datetime(),
         })
         dispatched.append(name)
+    if dispatched:
+        # Patient messages (if switched on in Pharmacy Entry Settings) are
+        # sent by a background job after this transaction commits.
+        from taal_inventory.utils.pharmacy_notifications import queue_dispatch_messages
+
+        queue_dispatch_messages(dispatched)
     return {"dispatched": dispatched, "missing_awb": missing}

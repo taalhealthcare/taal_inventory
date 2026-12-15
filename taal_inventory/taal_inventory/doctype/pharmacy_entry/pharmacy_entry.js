@@ -32,6 +32,7 @@ frappe.ui.form.on("Pharmacy Entry", {
 		} else {
 			frm.add_custom_button(__("New Entry"), () => frappe.new_doc("Pharmacy Entry"));
 			pe_courier_buttons(frm);
+			pe_invoice_button(frm);
 			// Load the saved address and last visit for this patient once,
 			// so an address edit on an old entry is also checked.
 			if (!frm._pe_loaded && (frm.doc.customer || frm.doc.mobile_no) && !frm.doc.is_imported) {
@@ -545,4 +546,41 @@ function pe_courier_buttons(frm) {
 			);
 		}, group);
 	}
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Sales Invoice (draft) from this entry
+// ─────────────────────────────────────────────────────────────────────────────
+
+function pe_invoice_button(frm) {
+	if (frm.doc.is_imported || frm.is_dirty() || frm.doc.payment_mode === "Stock Return") return;
+	if (frm.doc.sales_invoice) {
+		if (frappe.model.can_read("Sales Invoice")) {
+			frm.add_custom_button(__("Open Sales Invoice"), () => frappe.set_route("Form", "Sales Invoice", frm.doc.sales_invoice));
+		}
+		return;
+	}
+	const btn = frm.add_custom_button(__("Create Sales Invoice"), () => {
+		frappe.confirm(__("Create a draft Sales Invoice for {0} ({1})?", [frm.doc.patient_name, format_currency(frm.doc.grand_total, "INR")]), () =>
+			frappe.call({
+				method: "taal_inventory.utils.pharmacy_invoice.create_sales_invoice",
+				args: { entry_name: frm.doc.name },
+				freeze: true,
+				freeze_message: __("Creating draft Sales Invoice..."),
+				callback(r) {
+					const res = r.message || {};
+					if (!res.sales_invoice) return;
+					const can_open = frappe.model.can_read("Sales Invoice");
+					const open = () => (can_open ? frappe.set_route("Form", "Sales Invoice", res.sales_invoice) : frm.reload_doc());
+					if (res.warning) {
+						frappe.msgprint({ title: __("Please check the invoice"), message: res.warning, indicator: "orange", primary_action: { label: __("Open Sales Invoice"), action: open } });
+					} else {
+						frappe.show_alert({ message: __("Draft Sales Invoice {0} created.", [res.sales_invoice]), indicator: "green" }, 5);
+						open();
+					}
+				},
+			})
+		);
+	});
+	btn && btn.addClass("btn-primary");
 }

@@ -55,6 +55,7 @@
   "column_break_shipping",
   "free_shipping",
   "shipping_charge",
+  "notify_patient",
   "column_break_status",
   "courier_status",
   "label_printed_on",
@@ -73,7 +74,8 @@
   "tally_entry_done",
   "column_break_import",
   "import_source",
-  "import_row_ref"
+  "import_row_ref",
+  "pharmacy_import"
  ],
  "fields": [
   {
@@ -399,6 +401,13 @@
    "non_negative": 1
   },
   {
+   "fieldname": "notify_patient",
+   "fieldtype": "Check",
+   "label": "Send Dispatch Message to Patient",
+   "default": "1",
+   "description": "WhatsApp / email with the courier name and tracking number when the parcel is dispatched. No medicine names are sent."
+  },
+  {
    "fieldname": "column_break_status",
    "fieldtype": "Column Break"
   },
@@ -518,7 +527,16 @@
    "fieldname": "import_row_ref",
    "fieldtype": "Data",
    "label": "Import Row Reference",
-   "read_only": 1
+   "read_only": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "pharmacy_import",
+   "fieldtype": "Link",
+   "label": "Pharmacy Import",
+   "options": "Pharmacy Import",
+   "read_only": 1,
+   "search_index": 1
   }
  ],
  "index_web_pages_for_search": 0,

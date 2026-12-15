@@ -52,6 +52,7 @@ def after_migrate():
         _grant_read_access()
         _seed("Patient Source", "source_name", PATIENT_SOURCES)
         _seed("Referring Doctor", "doctor_name", REFERRING_DOCTORS)
+        _seed_email_templates()
         frappe.db.commit()
     except Exception:
         frappe.db.rollback()
@@ -80,3 +81,21 @@ def _seed(doctype, fieldname, values):
         if not frappe.db.exists(doctype, v):
             frappe.get_doc({"doctype": doctype, fieldname: v}).insert(
                 ignore_permissions=True)
+
+
+def _seed_email_templates():
+    """Creates the designed Email Templates once; edits made in ERPNext are kept."""
+    from taal_inventory.utils.pharmacy_email_templates import TEMPLATES
+
+    for t in TEMPLATES:
+        if frappe.db.exists("Email Template", t["name"]):
+            continue
+        doc = frappe.get_doc({
+            "doctype": "Email Template",
+            "__newname": t["name"],
+            "subject": t["subject"],
+            "use_html": 1,
+            "response_html": t["html"],
+        })
+        doc.name = t["name"]
+        doc.insert(ignore_permissions=True)

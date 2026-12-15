@@ -490,6 +490,9 @@ def validate_entry(doc):
     if not doc.items:
         frappe.throw(_("Please add at least one medicine."), title=_("Medicines"))
     for row in doc.items:
+        if not row.medicine:
+            frappe.throw(_("Row {0}: please choose the medicine.").format(row.idx),
+                         title=_("Medicines"))
         if flt(row.qty) <= 0:
             frappe.throw(_("Row {0}: quantity must be more than 0.").format(row.idx),
                          title=_("Medicines"))

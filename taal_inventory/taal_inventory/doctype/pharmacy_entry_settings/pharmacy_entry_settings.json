@@ -1,0 +1,175 @@
+{
+ "actions": [],
+ "allow_rename": 0,
+ "creation": "2026-12-13 10:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "section_alerts",
+  "enable_label_reminder",
+  "enable_dispatch_reminder",
+  "column_break_alerts",
+  "alert_users",
+  "section_summary",
+  "enable_daily_summary",
+  "summary_recipients",
+  "section_patient",
+  "enable_dispatch_email",
+  "enable_dispatch_whatsapp",
+  "whatsapp_template_name",
+  "whatsapp_template_language",
+  "column_break_patient",
+  "brand_name",
+  "support_phone",
+  "section_tracking",
+  "dtdc_tracking_url",
+  "shiprocket_tracking_url",
+  "column_break_tracking",
+  "porter_tracking_url",
+  "other_tracking_url"
+ ],
+ "fields": [
+  {
+   "fieldname": "section_alerts",
+   "fieldtype": "Section Break",
+   "label": "In-ERP Alerts (bell icon)"
+  },
+  {
+   "fieldname": "enable_label_reminder",
+   "fieldtype": "Check",
+   "label": "6:30 PM: parcels still waiting for a label",
+   "default": "1"
+  },
+  {
+   "fieldname": "enable_dispatch_reminder",
+   "fieldtype": "Check",
+   "label": "10:00 AM: parcels from earlier days not yet dispatched",
+   "default": "1"
+  },
+  {
+   "fieldname": "column_break_alerts",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "alert_users",
+   "fieldtype": "Small Text",
+   "label": "Also Alert These Users",
+   "description": "User emails, one per line. Users with the Pharmacist role are always alerted."
+  },
+  {
+   "fieldname": "section_summary",
+   "fieldtype": "Section Break",
+   "label": "Daily Summary Email (8:00 PM)"
+  },
+  {
+   "fieldname": "enable_daily_summary",
+   "fieldtype": "Check",
+   "label": "Send the Daily Summary",
+   "default": "1"
+  },
+  {
+   "fieldname": "summary_recipients",
+   "fieldtype": "Small Text",
+   "label": "Send To",
+   "description": "Email addresses, one per line or comma-separated."
+  },
+  {
+   "fieldname": "section_patient",
+   "fieldtype": "Section Break",
+   "label": "Messages to Patients when a Parcel is Dispatched"
+  },
+  {
+   "fieldname": "enable_dispatch_email",
+   "fieldtype": "Check",
+   "label": "Email (when the patient has an email)",
+   "default": "0"
+  },
+  {
+   "fieldname": "enable_dispatch_whatsapp",
+   "fieldtype": "Check",
+   "label": "WhatsApp",
+   "default": "0",
+   "description": "Turn on only after Meta has approved the template below."
+  },
+  {
+   "fieldname": "whatsapp_template_name",
+   "fieldtype": "Data",
+   "label": "WhatsApp Template Name",
+   "default": "parcel_dispatched"
+  },
+  {
+   "fieldname": "whatsapp_template_language",
+   "fieldtype": "Data",
+   "label": "WhatsApp Template Language",
+   "default": "en"
+  },
+  {
+   "fieldname": "column_break_patient",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "brand_name",
+   "fieldtype": "Data",
+   "label": "Brand Name",
+   "default": "TAAL+ Healthcare"
+  },
+  {
+   "fieldname": "support_phone",
+   "fieldtype": "Data",
+   "label": "Support Phone (shown in messages)"
+  },
+  {
+   "fieldname": "section_tracking",
+   "fieldtype": "Section Break",
+   "label": "Tracking Links",
+   "description": "Use {awb} where the AWB / Docket number goes."
+  },
+  {
+   "fieldname": "dtdc_tracking_url",
+   "fieldtype": "Data",
+   "label": "DTDC",
+   "default": "https://www.dtdc.com"
+  },
+  {
+   "fieldname": "shiprocket_tracking_url",
+   "fieldtype": "Data",
+   "label": "ShipRocket",
+   "default": "https://shiprocket.co/tracking/{awb}"
+  },
+  {
+   "fieldname": "column_break_tracking",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "porter_tracking_url",
+   "fieldtype": "Data",
+   "label": "Porter"
+  },
+  {
+   "fieldname": "other_tracking_url",
+   "fieldtype": "Data",
+   "label": "Other"
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "links": [],
+ "modified": "2026-12-13 10:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Taal Inventory",
+ "name": "Pharmacy Entry Settings",
+ "owner": "Administrator",
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "issingle": 1,
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "print": 1,
+   "email": 1
+  }
+ ]
+}
