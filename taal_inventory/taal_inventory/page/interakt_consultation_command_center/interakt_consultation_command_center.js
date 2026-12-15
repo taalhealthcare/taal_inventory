@@ -6,6 +6,16 @@
 // Single page combining:
 //   • Section A: Live Operations Hub (auto-refresh every 30 seconds)
 //   • Section B: Patient Journey Analytics (period-filterable)
+//
+// Responsive layout (15 Dec 2026):
+//   • The page sizes itself from its own width (CSS container queries), not
+//     from the screen width. Frappe gives a 752 px wide phone in landscape
+//     only about 500 px of content, so the old "max-width: 900px" screen
+//     rule chose the wrong layout.
+//   • Mobile first: fewest columns by default, more as the page widens.
+//   • Every grid track is minmax(0, 1fr). With plain 1fr a chart canvas
+//     held its column open and the page scrolled sideways at 1024 px.
+//   • Section headers and the heatmap legend wrap instead of colliding.
 // =============================================================================
 
 frappe.pages["interakt-consultation-command-center"].on_page_load = function (wrapper) {
@@ -37,58 +47,109 @@ frappe.pages["interakt-consultation-command-center"].on_page_load = function (wr
 function getDashboardHTML() {
   return `
 <style>
-  .ccc-container { padding: 16px; max-width: 1400px; margin: 0 auto; font-family: var(--font-stack); }
-  .ccc-section-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+  /* The page is a size container: everything inside lays itself out from
+     the width of .ccc-container, not from the width of the screen. */
+  .ccc-container { padding: 16px; max-width: 1400px; margin: 0 auto; font-family: var(--font-stack);
+                   container-type: inline-size; container-name: ccc; }
+  /* Frappe's own container already has side padding on small screens */
+  @media (max-width: 767.98px) {
+    .ccc-container { padding-left: 0; padding-right: 0; }
+    /* Let the page title use the header space next to the menu button */
+    #page-interakt-consultation-command-center .page-head .page-title { flex: 1 1 0; max-width: none; min-width: 0; }
+    #page-interakt-consultation-command-center .page-head .page-actions { flex: 0 0 auto; width: auto; }
+    #page-interakt-consultation-command-center .page-head .title-text { max-width: calc(100vw - 112px); }
+    /* This title is long: on a phone show it on two lines instead of cutting it,
+       and let the header grow if the theme makes it shorter than two lines. */
+    #page-interakt-consultation-command-center .page-head .page-head-content { height: auto; min-height: var(--page-head-height, 60px); }
+    #page-interakt-consultation-command-center .page-head .title-text {
+      white-space: normal; font-size: 16px; line-height: 1.25;
+      display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+    }
+  }
+
+  .ccc-section-header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px 16px; margin-bottom: 16px; }
+  .ccc-section-header > div { min-width: 0; }
   .ccc-section-title { font-size: 16px; font-weight: 500; color: var(--text-color); }
-  .ccc-section-subtitle { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
+  .ccc-section-subtitle { font-size: 12px; color: var(--text-muted); margin-top: 2px; overflow-wrap: break-word; }
   .ccc-live-dot { width: 8px; height: 8px; border-radius: 50%; background: #1D9E75; animation: ccc-pulse 2s infinite; }
   @keyframes ccc-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
 
-  .ccc-kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 16px; }
-  .ccc-kpi-card { background: var(--card-bg); border: 0.5px solid var(--border-color); border-radius: 8px; padding: 14px; cursor: pointer; transition: transform 0.18s ease, box-shadow 0.18s ease; }
-  .ccc-kpi-card:hover { transform: translateY(-2px); box-shadow: 0 2px 8px rgba(0,0,0,0.06); }
-  .ccc-kpi-label { font-size: 11px; color: var(--text-muted); margin-bottom: 6px; text-transform: uppercase; letter-spacing: 0.5px; }
-  .ccc-kpi-value { font-size: 22px; font-weight: 500; color: var(--text-color); }
-  .ccc-kpi-change { font-size: 11px; margin-top: 4px; }
+  /* One column first; more as the page gets wider (rules further down) */
+  .ccc-kpi-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; margin-bottom: 16px; }
+  .ccc-kpi-card { background: var(--card-bg); border: 0.5px solid var(--border-color); border-radius: 8px; padding: 14px; min-width: 0; cursor: pointer; transition: transform 0.18s ease, box-shadow 0.18s ease; }
+  .ccc-kpi-label { font-size: 11px; color: var(--text-muted); margin-bottom: 6px; text-transform: uppercase; letter-spacing: 0.5px; overflow-wrap: break-word; }
+  .ccc-kpi-value { font-size: 22px; font-weight: 500; color: var(--text-color); white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .ccc-kpi-change { font-size: 11px; margin-top: 4px; overflow-wrap: break-word; }
   .ccc-kpi-change.up { color: #0F6E56; }
   .ccc-kpi-change.down { color: #A32D2D; }
   .ccc-kpi-change.neutral { color: var(--text-muted); }
 
-  .ccc-row { display: grid; gap: 12px; margin-bottom: 16px; }
-  .ccc-row-2 { grid-template-columns: 1fr 1fr; }
-  .ccc-row-3 { grid-template-columns: 1fr 1fr 1fr; }
+  .ccc-row { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; margin-bottom: 16px; }
+  .ccc-row > * { min-width: 0; }
 
-  .ccc-panel { background: var(--card-bg); border: 0.5px solid var(--border-color); border-radius: 12px; padding: 16px; }
+  .ccc-panel { background: var(--card-bg); border: 0.5px solid var(--border-color); border-radius: 12px; padding: 16px; min-width: 0; }
   .ccc-panel-title { font-size: 13px; font-weight: 500; color: var(--text-color); margin-bottom: 12px; }
+  .ccc-panel-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px 12px; margin-bottom: 12px; }
+  .ccc-panel-head .ccc-panel-title { margin-bottom: 0; }
 
   .ccc-activity-row { display: flex; gap: 10px; padding: 8px 10px; border-radius: 6px; transition: background 0.15s ease; align-items: flex-start; }
-  .ccc-activity-row:hover { background: var(--bg-color); }
   .ccc-activity-icon { width: 24px; height: 24px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 12px; flex-shrink: 0; margin-top: 2px; }
 
   .ccc-divider { display: flex; align-items: center; gap: 16px; margin: 32px 0 20px; }
   .ccc-divider-line { flex: 1; height: 1px; background: linear-gradient(to right, transparent, var(--border-color), transparent); }
-  .ccc-divider-label { font-size: 11px; color: var(--text-muted); letter-spacing: 3px; text-transform: uppercase; font-weight: 500; }
+  .ccc-divider-label { font-size: 11px; color: var(--text-muted); letter-spacing: 3px; text-transform: uppercase; font-weight: 500; text-align: center; }
 
   .ccc-period-toggle { display: inline-flex; gap: 2px; padding: 3px; background: var(--bg-color); border-radius: 6px; }
-  .ccc-period-btn { padding: 5px 12px; border: none; background: transparent; border-radius: 4px; cursor: pointer; font-size: 12px; color: var(--text-muted); transition: all 0.15s ease; }
+  .ccc-period-btn { padding: 7px 14px; border: none; background: transparent; border-radius: 4px; cursor: pointer; font-size: 12px; color: var(--text-muted); transition: all 0.15s ease; }
   .ccc-period-btn.active { background: var(--card-bg); color: var(--text-color); font-weight: 500; box-shadow: 0 1px 2px rgba(0,0,0,0.05); }
 
-  .ccc-health-strip { background: var(--bg-color); border-radius: 12px; padding: 12px 16px; display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; }
-  .ccc-health-item { display: flex; align-items: center; gap: 8px; font-size: 12px; }
-  .ccc-health-dot { width: 6px; height: 6px; border-radius: 50%; }
+  /* As many health items a row as fit at a readable width */
+  .ccc-health-strip { background: var(--bg-color); border-radius: 12px; padding: 12px 16px; display: grid; grid-template-columns: repeat(auto-fit, minmax(132px, 1fr)); gap: 10px 12px; }
+  .ccc-health-item { display: flex; align-items: center; gap: 8px; font-size: 12px; min-width: 0; }
+  .ccc-health-dot { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; }
 
   .ccc-heatmap-grid { display: grid; gap: 2px; }
-  .ccc-heatmap-cell { height: 20px; border-radius: 3px; cursor: pointer; transition: transform 0.15s ease, outline 0.15s ease; }
-  .ccc-heatmap-cell:hover { transform: scale(1.18); outline: 1.5px solid var(--text-color); position: relative; z-index: 1; }
+  .ccc-heatmap-cell { height: 20px; border-radius: 3px; cursor: pointer; min-width: 0; transition: transform 0.15s ease, outline 0.15s ease; }
 
   .ccc-bar-row { margin-bottom: 10px; }
   .ccc-bar-track { height: 5px; background: var(--bg-color); border-radius: 3px; overflow: hidden; }
   .ccc-bar-fill { height: 100%; background: #1D9E75; transition: width 1.2s cubic-bezier(0.34, 1.56, 0.64, 1); width: 0; }
 
-  @media (max-width: 900px) {
-    .ccc-kpi-grid, .ccc-row-3 { grid-template-columns: repeat(2, 1fr); }
-    .ccc-row-2 { grid-template-columns: 1fr; }
-    .ccc-health-strip { grid-template-columns: repeat(2, 1fr); }
+  /* ── Wider page: more columns ── */
+  @container ccc (min-width: 280px) {
+    .ccc-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @container ccc (min-width: 520px) {
+    /* three small cards: two a row, the third across the full row */
+    .ccc-row-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .ccc-row-3 > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+  }
+  @container ccc (min-width: 720px) {
+    .ccc-kpi-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .ccc-row-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .ccc-row-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .ccc-row-3 > :last-child:nth-child(odd) { grid-column: auto; }
+  }
+  /* Browsers without container queries (before 2023): same rules by screen width */
+  @supports not (container-type: inline-size) {
+    @media (min-width: 340px) {
+      .ccc-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (min-width: 992px) {
+      .ccc-kpi-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+      .ccc-row-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .ccc-row-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    }
+  }
+  /* Hover effects only where there is a real pointer */
+  @media (hover: hover) {
+    .ccc-kpi-card:hover { transform: translateY(-2px); box-shadow: 0 2px 8px rgba(0,0,0,0.06); }
+    .ccc-activity-row:hover { background: var(--bg-color); }
+    .ccc-heatmap-cell:hover { transform: scale(1.18); outline: 1.5px solid var(--text-color); position: relative; z-index: 1; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .ccc-live-dot { animation: none; }
+    .ccc-bar-fill { transition: none; }
   }
 </style>
 
@@ -100,7 +161,7 @@ function getDashboardHTML() {
       <div class="ccc-section-title">Interakt Live Operations Hub</div>
       <div class="ccc-section-subtitle">Bookings from Interakt · auto-refresh every 30s · <span id="ccc-last-refresh">just now</span></div>
     </div>
-    <div style="display:flex;gap:6px;align-items:center;">
+    <div style="display:flex;gap:6px;align-items:center;flex-shrink:0;">
       <span class="ccc-live-dot"></span>
       <span style="font-size:12px;color:var(--text-muted);">Live</span>
     </div>
@@ -119,8 +180,8 @@ function getDashboardHTML() {
       <div style="position:relative;height:240px;"><canvas id="ccc-funnel"></canvas></div>
     </div>
     <div class="ccc-panel">
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
-        <div class="ccc-panel-title" style="margin-bottom:0;">Live Activity Feed</div>
+      <div class="ccc-panel-head">
+        <div class="ccc-panel-title">Live Activity Feed</div>
         <span style="font-size:11px;color:var(--text-muted);">Last 10</span>
       </div>
       <div id="ccc-activity" style="max-height:260px;overflow-y:auto;display:flex;flex-direction:column;gap:4px;"></div>
@@ -174,8 +235,8 @@ function getDashboardHTML() {
   </div>
 
   <div class="ccc-panel" style="margin-bottom:16px;">
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
-      <div class="ccc-panel-title" style="margin-bottom:0;">Time Slot × Day Heatmap</div>
+    <div class="ccc-panel-head">
+      <div class="ccc-panel-title">Time Slot × Day Heatmap</div>
       <div style="display:flex;gap:6px;align-items:center;font-size:10px;color:var(--text-muted);">
         <span>Low</span>
         <div style="display:flex;gap:1px;">
@@ -293,7 +354,7 @@ function renderActivityFeed(activity) {
     <div class="ccc-activity-row" style="animation:ccc-slidein 0.4s ease-out ${idx * 0.05}s both;">
       <div class="ccc-activity-icon" style="background:${a.status_color}20;color:${a.status_color};"><i class="fa fa-${iconMap(a.icon)}"></i></div>
       <div style="flex:1;min-width:0;">
-        <div style="font-size:12px;color:var(--text-color);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+        <div style="font-size:12px;color:var(--text-color);overflow-wrap:break-word;">
           ${escape_html(a.patient_name)} · ${escape_html(a.speciality)}${a.amount ? " · ₹" + a.amount : ""}
         </div>
         <div style="font-size:10px;color:var(--text-muted);">${a.status_label} · ${a.time_ago}</div>
@@ -431,7 +492,8 @@ function renderHeatmap(hm) {
   const colors = ["#E1F5EE", "#9FE1CB", "#5DCAA5", "#1D9E75", "#0F6E56", "#04342C"];
   const maxCount = Math.max(...hm.data.flatMap((r) => r.cells.map((c) => c.count)), 1);
 
-  let html = '<div class="ccc-heatmap-grid" style="grid-template-columns: 70px repeat(' + hm.days.length + ', 1fr);">';
+  // minmax(0, 1fr): day columns share the width evenly and can always shrink
+  let html = '<div class="ccc-heatmap-grid" style="grid-template-columns: minmax(58px, 70px) repeat(' + hm.days.length + ', minmax(0, 1fr));">';
   html += "<div></div>";
   hm.days.forEach((d) => {
     html += '<div style="font-size:10px;color:var(--text-muted);text-align:center;padding-bottom:6px;">' + d + "</div>";

@@ -2,6 +2,20 @@
 //  Inventory Dashboard — Taal Inventory
 //  v3 — cost-basis stock value, sales-only activity, current-month
 //       scoping, Reorder Gap with medicine selector (ranked + per-item)
+//  v4 — responsive layout (15 Dec 2026):
+//       - the page sizes itself from its own width (CSS container
+//         queries): 2 KPI tiles a row on a phone, 3 on a tablet, 6 on
+//         a desktop; chart cards 1, 2 or 3 a row
+//       - every grid track is minmax(0, 1fr); a chart can no longer
+//         push its column wider than the screen (this made the page
+//         scroll sideways at 1024 px)
+//       - KPI labels wrap instead of being cut with "..."
+//       - long item / patient / supplier names on the bar charts are
+//         shortened to fit; the full name is in the tooltip
+//       - the detail list opens on tap as well as on hover; it opens
+//         upwards when there is no room below, and on a short screen
+//         (phone in landscape) it uses the full height under the navbar
+//       - chart colours follow the card, not the phone's dark mode
 // ================================================================
 
 frappe.pages["inventory-dashboard"].on_page_load = function (wrapper) {
@@ -64,6 +78,40 @@ class TaalInventoryDashboard {
         $(document)
             .on("mouseenter", "#ti-popup", () => clearTimeout(this._popup_timeout))
             .on("mouseleave", "#ti-popup", () => { this._hide_popup(); });
+
+        // ── Touch screens have no hover ───────────────────────────
+        // First tap opens the list (the browser sends the hover event
+        // first, so the tap that follows it within half a second is
+        // ignored). A later tap on the same tile closes it, and a tap
+        // anywhere else closes it too.
+        $(this.page.body).on("click", ".ti-kpi[data-popup]", (e) => {
+            if (Date.now() - (this._popup_shown_at || 0) < 500) return;
+            const key = $(e.currentTarget).data("popup");
+            if (this._popup_open_key === key && $("#ti-popup").is(":visible")) {
+                this._hide_popup();
+                return;
+            }
+            clearTimeout(this._popup_timeout);
+            this._show_popup(key, e.currentTarget.getBoundingClientRect());
+        });
+        $(document).on("click.ti_popup", (e) => {
+            if (!$(e.target).closest(".ti-kpi[data-popup], #ti-popup").length) {
+                this._hide_popup();
+            }
+        });
+        // The list is fixed to the screen; close it when the page scrolls
+        // so it never floats away from its tile.
+        window.addEventListener("scroll", () => this._hide_popup(), { passive: true });
+
+        // Re-fit the big numbers when the dashboard changes width
+        if (window.ResizeObserver) {
+            let queued = false;
+            new ResizeObserver(() => {
+                if (queued) return;
+                queued = true;
+                window.requestAnimationFrame(() => { queued = false; this._fit_numbers(); });
+            }).observe($(this.page.body).get(0));
+        }
 
         // ── Reorder Gap selector change handler (Point 6) ─────────
         $(this.page.body).on("change", "#ti-reorder-select", (e) => {
@@ -180,6 +228,9 @@ class TaalInventoryDashboard {
             }
         ];
 
+        const touch = window.matchMedia && window.matchMedia("(hover: none)").matches;
+        const hint  = touch ? "tap for details" : "hover for details";
+
         rows.forEach((row, ri) => {
             const html = row.cards.map((c, ci) => {
                 const delay     = (ri * 6 + ci) * 0.04;
@@ -190,13 +241,53 @@ class TaalInventoryDashboard {
                     + `<div class="ti-kl">${c.label}</div>`
                     + `<div class="ti-kv" data-target="${parseFloat(c.value) || 0}"`
                     + ` data-fmt="${c.fmt}">${this._fmt(c.value, c.fmt)}</div>`
-                    + (c.popup ? `<div class="ti-kpi-hint">hover for details</div>` : "")
+                    + (c.popup ? `<div class="ti-kpi-hint">${hint}</div>` : "")
                     + `</div>`;
             }).join("");
             $(`#${row.id}`).html(html);
         });
 
+        // Tiles hold their final text at this point: size them before
+        // the count-up animation replaces the text with smaller numbers.
+        this._fit_numbers();
         this._count_up();
+    }
+
+    // Big numbers stay on one line. If one is too long for its tile, step
+    // its font size down until it fits, so a figure is never cut off.
+    _fit_numbers() {
+        document.querySelectorAll("#ti-wrap .ti-kv").forEach(el => {
+            const now   = el.textContent;
+            const final = this._fmt(el.dataset.target, el.dataset.fmt);
+            el.textContent = final;               // measure with the final figure
+            el.style.fontSize = "";
+            let size = parseFloat(window.getComputedStyle(el).fontSize) || 22;
+            while (size > 13 && el.scrollWidth > el.clientWidth + 1) {
+                size -= 1;
+                el.style.fontSize = size + "px";
+            }
+            el.textContent = now;
+        });
+    }
+
+    // Colours for a chart, read from the card it sits on (not from the
+    // phone's dark-mode setting: the cards are white either way).
+    _surface(el) {
+        let bg = "#ffffff";
+        while (el && el !== document.documentElement) {
+            const c = window.getComputedStyle(el).backgroundColor;
+            if (c && c !== "transparent" && c !== "rgba(0, 0, 0, 0)") { bg = c; break; }
+            el = el.parentElement;
+        }
+        const m    = bg.match(/\d+(\.\d+)?/g) || [255, 255, 255];
+        const lum  = (0.2126 * m[0] + 0.7152 * m[1] + 0.0722 * m[2]) / 255;
+        const dark = lum < 0.5;
+        return {
+            dark:   dark,
+            border: bg,
+            grid:   dark ? "rgba(255,255,255,0.09)" : "rgba(0,0,0,0.06)",
+            tick:   dark ? "#a8b0bd" : "#888780"
+        };
     }
 
     // ── Number formatter ──────────────────────────────────────────
@@ -404,10 +495,11 @@ class TaalInventoryDashboard {
         const canvas = document.getElementById(`ti-cv-${id}`);
         if (!canvas) return;
 
-        const dark = window.matchMedia("(prefers-color-scheme: dark)").matches;
-        const gc   = dark ? "rgba(255,255,255,0.07)" : "rgba(0,0,0,0.06)";
-        const lc   = dark ? "#94a3b8" : "#888780";
-        const bdr  = dark ? "#1a1a1a" : "#ffffff";
+        const surf = this._surface(canvas);
+        const dark = surf.dark;
+        const gc   = surf.grid;
+        const lc   = surf.tick;
+        const bdr  = surf.border;
         const raw  = (frData && frData.datasets) || [];
 
         let cjsData;
@@ -499,7 +591,17 @@ class TaalInventoryDashboard {
                     border:      { display: false }
                 }
             };
-            if (hbar) opts.indexAxis = "y";
+            if (hbar) {
+                opts.indexAxis = "y";
+                // Names run down the side. A long name would take the whole
+                // chart on a phone, so it is shortened to about 40% of the
+                // chart width; the tooltip always shows the full name.
+                opts.scales.y.ticks.callback = function (value) {
+                    const label = String(this.getLabelForValue(value));
+                    const max   = Math.max(10, Math.floor(this.chart.width / 15));
+                    return label.length > max ? label.slice(0, max - 1) + "\u2026" : label;
+                };
+            }
         }
 
         try {
@@ -524,16 +626,33 @@ class TaalInventoryDashboard {
         const $pop = $("#ti-popup");
         if (!$pop.length) return;
 
-        let top  = rect.bottom + 10;
-        let left = rect.left;
+        const vw    = window.innerWidth;
+        const vh    = window.innerHeight;
+        const width = Math.min(280, vw - 16);
 
-        if (left + 290 > window.innerWidth) left = window.innerWidth - 298;
+        let left = rect.left;
+        if (left + width > vw - 8) left = vw - width - 8;
         if (left < 8) left = 8;
 
-        const availBelow = window.innerHeight - rect.bottom - 26;
-        this._popup_body_h = Math.max(80, availBelow - 74);
+        // Below the tile when there is room, otherwise above it. On a short
+        // screen (a phone in landscape is about 350 px tall) neither side has
+        // room, so the list takes the full height under the navbar instead.
+        // 58 = navbar height + a margin; 74 = list header + footer.
+        const roomBelow = vh - rect.bottom - 26;
+        const roomAbove = rect.top - 58;
+        const above     = roomBelow < 190 && roomAbove > roomBelow;
+        const room      = above ? roomAbove : roomBelow;
+        const cramped   = room < 170;
+        this._popup_body_h = Math.max(80, (cramped ? vh - 70 : room) - 74);
 
-        $pop.css({ top: top + "px", left: left + "px" }).show();
+        $pop.css({
+            left:   left + "px",
+            width:  width + "px",
+            top:    cramped ? "58px" : (above ? "auto" : (rect.bottom + 10) + "px"),
+            bottom: (above && !cramped) ? (vh - rect.top + 10) + "px" : "auto"
+        }).show();
+        this._popup_open_key = key;
+        this._popup_shown_at = Date.now();
 
         if (this._popup_cache[key]) {
             $pop.html(this._build_popup_html(key, this._popup_cache[key]));
@@ -561,6 +680,7 @@ class TaalInventoryDashboard {
 
     _hide_popup() {
         $("#ti-popup").hide().html("");
+        this._popup_open_key = null;
     }
 
     _popup_title(key) {
@@ -662,20 +782,41 @@ class TaalInventoryDashboard {
         if (document.getElementById("ti-dash-css")) return;
         const s = document.createElement("style");
         s.id    = "ti-dash-css";
+        // Rules that switch on as the dashboard gets wider. Written once,
+        // used twice: in a container query (the normal path) and in a
+        // screen-width fallback for browsers without container queries.
+        const W_KPI_2 = ".ti-kg{grid-template-columns:repeat(2,minmax(0,1fr))}";
+        const W_KPI_3 = ".ti-kg{grid-template-columns:repeat(3,minmax(0,1fr))}";
+        const W_KPI_6 = ".ti-kg{grid-template-columns:repeat(6,minmax(0,1fr))}";
+        const W_ONE_LINE_LABELS = ".ti-kl{min-height:0}";
+        // Two chart cards a row; an odd last card takes the full row
+        const W_CARDS_2 = ".ti-g2,.ti-g3{grid-template-columns:repeat(2,minmax(0,1fr))}"
+                        + ".ti-g3>:last-child:nth-child(odd){grid-column:1/-1}";
+        const W_CARDS_3 = ".ti-g3{grid-template-columns:repeat(3,minmax(0,1fr))}"
+                        + ".ti-g3>:last-child:nth-child(odd){grid-column:auto}";
+
         s.textContent = ""
-            + "#ti-wrap{padding:16px 0 48px;max-width:1400px;}"
+            // The page is a size container: the layout follows its own width
+            + "#ti-wrap{padding:16px 0 48px;max-width:1400px;"
+            +   "container-type:inline-size;container-name:ti}"
+            // On phones let the page title use the header space next to the menu button
+            + "@media (max-width:767.98px){"
+            +   "#page-inventory-dashboard .page-head .page-title{flex:1 1 0;max-width:none;min-width:0}"
+            +   "#page-inventory-dashboard .page-head .page-actions{flex:0 0 auto;width:auto}"
+            +   "#page-inventory-dashboard .page-head .title-text{max-width:calc(100vw - 112px)}"
+            + "}"
             + ".ti-sechd{display:flex;align-items:center;gap:8px;margin:22px 0 10px}"
             + ".ti-seclbl{font-size:10px;font-weight:500;text-transform:uppercase;"
-            +   "letter-spacing:.08em;color:#94a3b8;white-space:nowrap}"
-            + ".ti-secline{flex:1;height:0.5px;background:#e2e8f0}"
-            + ".ti-kg{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));"
+            +   "letter-spacing:.08em;color:#94a3b8;min-width:0;line-height:1.7}"
+            + ".ti-secline{flex:1 1 16px;min-width:16px;height:0.5px;background:#e2e8f0}"
+            // One column first; more as the page gets wider (rules at the end)
+            + ".ti-kg{display:grid;grid-template-columns:minmax(0,1fr);"
             +   "gap:10px;margin-bottom:14px}"
             + ".ti-kpi{background:#fff;border:0.5px solid #e2e8f0;border-radius:12px;"
             +   "padding:14px 16px;position:relative;overflow:hidden;cursor:default;"
+            +   "display:flex;flex-direction:column;min-width:0;"
             +   "transition:transform .18s ease,box-shadow .18s ease,border-color .2s ease;"
             +   "animation:ti-kpi-in .4s ease both}"
-            + ".ti-kpi:hover{transform:translateY(-4px);"
-            +   "box-shadow:0 8px 22px rgba(0,0,0,.09);border-color:#bbb}"
             + ".ti-kpi::before{content:'';position:absolute;top:0;left:0;right:0;"
             +   "height:3px;border-radius:12px 12px 0 0;background:var(--tc,#2980b9)}"
             + ".ti-kpi::after{content:'';position:absolute;top:-60%;left:-60%;"
@@ -683,25 +824,51 @@ class TaalInventoryDashboard {
             +   "background:linear-gradient(105deg,transparent 40%,"
             +   "rgba(255,255,255,.22) 50%,transparent 60%);"
             +   "transform:skewX(-20deg);transition:left .55s ease;pointer-events:none}"
-            + ".ti-kpi:hover::after{left:150%}"
             + ".ti-kpi-has-popup{cursor:pointer}"
+            // The label may take two lines (it used to be cut with "...").
+            // Room for two lines is kept, text sits on the lower one, so the
+            // figures in a row stay level whether a label wraps or not.
             + ".ti-kl{font-size:10px;font-weight:500;color:#64748b;margin-bottom:4px;"
-            +   "text-transform:uppercase;letter-spacing:.04em;"
-            +   "white-space:nowrap;overflow:hidden;text-overflow:ellipsis}"
-            + ".ti-kv{font-size:22px;font-weight:500;line-height:1;"
+            +   "text-transform:uppercase;letter-spacing:.04em;line-height:1.35;"
+            +   "display:flex;align-items:flex-end;min-height:2.7em;"
+            +   "overflow-wrap:break-word}"
+            // One line, never cut: _fit_numbers() shrinks a value that is too long
+            + ".ti-kv{font-size:22px;font-weight:500;line-height:1.1;white-space:nowrap;"
             +   "font-variant-numeric:tabular-nums;color:var(--tc,#2980b9)}"
-            + ".ti-kpi-hint{font-size:9px;color:#d0d0d0;margin-top:5px;"
+            + ".ti-kpi-hint{font-size:9px;color:#b6bcc6;margin-top:5px;"
             +   "transition:color .18s ease;letter-spacing:.02em}"
-            + ".ti-kpi:hover .ti-kpi-hint{color:var(--tc,#2980b9)}"
-            + ".ti-g2{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:14px}"
-            + ".ti-g3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;margin-bottom:14px}"
-            + ".ti-g1{display:grid;grid-template-columns:1fr;gap:12px;margin-bottom:14px}"
+            + ".ti-g1,.ti-g2,.ti-g3{display:grid;grid-template-columns:minmax(0,1fr);"
+            +   "gap:12px;margin-bottom:14px}"
             + ".ti-card{background:#fff;border:0.5px solid #e2e8f0;border-radius:12px;"
-            +   "padding:16px 18px;transition:box-shadow .18s ease}"
-            + ".ti-card:hover{box-shadow:0 4px 14px rgba(0,0,0,.07)}"
-            + ".ti-ct{font-size:13px;font-weight:500;color:#111;margin-bottom:12px}"
+            +   "padding:16px 18px;min-width:0;transition:box-shadow .18s ease}"
+            + ".ti-ct{font-size:13px;font-weight:500;color:#111;margin-bottom:12px;"
+            +   "overflow-wrap:break-word}"
             + ".ti-nodata{display:flex;align-items:center;justify-content:center;"
-            +   "height:180px;color:#94a3b8;font-size:12px;font-style:italic}"
+            +   "height:180px;color:#94a3b8;font-size:12px;font-style:italic;text-align:center}"
+            // ── Wider page: more columns ──────────────────────
+            + "@container ti (min-width:280px){"  + W_KPI_2   + "}"
+            + "@container ti (min-width:480px){"  + W_KPI_3   + "}"
+            + "@container ti (min-width:700px){"  + W_CARDS_2 + "}"
+            + "@container ti (min-width:980px){"  + W_KPI_6   + "}"
+            + "@container ti (min-width:1020px){" + W_CARDS_3 + "}"
+            + "@container ti (min-width:1180px){" + W_ONE_LINE_LABELS + "}"
+            // ── Browsers without container queries: same rules by screen width ──
+            + "@supports not (container-type:inline-size){"
+            +   "@media (min-width:340px){"  + W_KPI_2   + "}"
+            +   "@media (min-width:576px){"  + W_KPI_3   + "}"
+            +   "@media (min-width:768px){"  + W_CARDS_2 + "}"
+            +   "@media (min-width:1040px){" + W_KPI_6 + W_CARDS_3 + "}"
+            +   "@media (min-width:1240px){" + W_ONE_LINE_LABELS + "}"
+            + "}"
+            // ── Hover effects only where there is a real pointer ──
+            + "@media (hover:hover){"
+            +   ".ti-kpi:hover{transform:translateY(-4px);"
+            +     "box-shadow:0 8px 22px rgba(0,0,0,.09);border-color:#bbb}"
+            +   ".ti-kpi:hover::after{left:150%}"
+            +   ".ti-kpi:hover .ti-kpi-hint{color:var(--tc,#2980b9)}"
+            +   ".ti-card:hover{box-shadow:0 4px 14px rgba(0,0,0,.07)}"
+            + "}"
+            + "@media (prefers-reduced-motion:reduce){.ti-kpi{animation:none}}"
             // ── Reorder gap selector + prompt (Point 6) ───────
             + ".ti-reorder-select{width:100%;max-width:380px;padding:8px 10px;"
             +   "border:1px solid #e2e8f0;border-radius:8px;font-size:13px;"
@@ -713,7 +880,7 @@ class TaalInventoryDashboard {
             + ".ti-reorder-prompt-link{font-size:13px;color:#2980b9;font-weight:600;"
             +   "text-decoration:underline;cursor:pointer}"
             // ── Hover popup ───────────────────────────────────
-            + "#ti-popup{position:fixed;width:280px;background:#fff;"
+            + "#ti-popup{position:fixed;width:280px;max-width:calc(100vw - 16px);background:#fff;"
             +   "border:0.5px solid #e2e8f0;border-radius:12px;"
             +   "box-shadow:0 8px 28px rgba(0,0,0,.13);"
             +   "z-index:99999;overflow:hidden;pointer-events:auto}"
@@ -724,11 +891,11 @@ class TaalInventoryDashboard {
             +   "letter-spacing:.06em;color:#64748b}"
             + ".ti-pop-count{font-size:11px;font-weight:500;padding:1px 8px;"
             +   "border-radius:999px;flex-shrink:0}"
-            + ".ti-pop-body{overflow-y:auto}"
+            + ".ti-pop-body{overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}"
             + ".ti-pop-item{padding:8px 14px;border-bottom:0.5px solid #f1f5f9;"
             +   "transition:background .12s ease}"
             + ".ti-pop-item:last-child{border-bottom:none}"
-            + ".ti-pop-item:hover{background:#f8fafc}"
+            + "@media (hover:hover){.ti-pop-item:hover{background:#f8fafc}}"
             + ".ti-pop-name{font-size:12px;font-weight:500;color:#111;margin-bottom:2px;"
             +   "white-space:nowrap;overflow:hidden;text-overflow:ellipsis}"
             + ".ti-pop-meta{font-size:11px;color:#94a3b8}"

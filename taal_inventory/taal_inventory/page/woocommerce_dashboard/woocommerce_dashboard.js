@@ -11,6 +11,25 @@
 //    - Online pipeline has 7 stages incl. Delivered
 //    - Status colours and badges cover every real status
 //    - Fulfilled rate = Shipped + Delivered + Picked up
+//
+//  v7 changes (responsive layout, 15 Dec 2026):
+//    - The page now sizes itself from the width of the dashboard
+//      itself (CSS container queries), not from the screen width.
+//      Frappe gives a 752 px wide phone in landscape only 470 px of
+//      content, so screen-width rules chose the wrong layout.
+//    - Mobile first: one column by default, more columns as the
+//      dashboard gets wider. Every grid track is minmax(0, 1fr).
+//    - Doughnut + legend wrap instead of crushing the legend
+//      (this was the one-letter-per-line text on phones).
+//    - Recent orders, ranked lists, pipeline and tax totals each
+//      have a narrow and a wide form, chosen by their own card.
+//    - From / To moved from Frappe's fixed-height page header into
+//      the "Active filter" bar. The header date chip shows only on
+//      screens 1200 px and wider.
+//    - Chart colours follow the card they sit on, not the phone's
+//      dark-mode setting (this was the black ring on the doughnuts).
+//    - Charts are destroyed before a re-render; a slow first load
+//      followed by a quick toggle no longer leaves a dead canvas.
 // ================================================================
 
 frappe.pages["woocommerce-dashboard"].on_page_load = function (wrapper) {
@@ -71,6 +90,9 @@ frappe.pages["woocommerce-dashboard"].on_page_load = function (wrapper) {
     }
 
     // ── Date bar injected beside toolbar ─────────────────────
+    // Shown on screens 1200 px and wider only (rule in _dash_styles).
+    // Below that Frappe's header has no room for it, and the same
+    // information is in the "Active filter" bar inside the page.
     var $dateBar = $(
         '<div id="dw-datebar" style="'
         + 'display:inline-flex;align-items:center;gap:6px;'
@@ -103,35 +125,15 @@ frappe.pages["woocommerce-dashboard"].on_page_load = function (wrapper) {
         }
     };
 
-    // ── Custom date range beside the date bar ────────────────
-    var $customRange = $(
-        '<div id="dw-custom-range" style="'
-        + 'display:inline-flex;align-items:center;gap:5px;'
-        + 'background:#fff;border:1.5px solid #e2e8f0;'
-        + 'border-radius:8px;padding:4px 10px;'
-        + 'font-size:12px;color:#64748b;'
-        + 'margin-right:6px;white-space:nowrap;'
-        + 'transition:border-color .2s,background .2s'
-        + '">'
-        + '<span style="font-size:11px">From</span>'
-        + '<input type="date" id="dw-from-date" style="border:none;'
-        + 'background:transparent;font-size:12px;font-weight:600;color:#374151;'
-        + 'outline:none;font-family:inherit;padding:0;max-width:126px">'
-        + '<span style="font-size:11px;margin-left:5px">To</span>'
-        + '<input type="date" id="dw-to-date" style="border:none;'
-        + 'background:transparent;font-size:12px;font-weight:600;color:#374151;'
-        + 'outline:none;font-family:inherit;padding:0;max-width:126px">'
-        + '</div>'
-    );
-    $dateBar.after($customRange);
-
+    // ── Custom date range ────────────────────────────────────
+    // The From / To boxes are drawn inside the "Active filter" bar
+    // (see _period_bar), because Frappe's page header is a single
+    // fixed-height row and they pushed it off the screen on anything
+    // narrower than a wide desktop. They keep the same ids, so the
+    // two functions below work exactly as before.
     window._woo_sync_range_inputs = function (fd, td) {
         $('#dw-from-date').val(fd || '');
         $('#dw-to-date').val(td || '');
-        $('#dw-custom-range').css({
-            'border-color': (window._woo_period_label === 'Custom') ? '#F59E0B' : '#e2e8f0',
-            'background':   (window._woo_period_label === 'Custom') ? '#FFFBEB' : '#fff'
-        });
     };
 
     window._woo_apply_custom_range = function () {
@@ -155,9 +157,28 @@ frappe.pages["woocommerce-dashboard"].on_page_load = function (wrapper) {
         _dash_load(window._woo_mode, fd, td, "Custom");
     };
 
-    $customRange.find('input').on('change', function () {
+    // The dashboard is rebuilt on every load, so the listener sits on the
+    // page section (which is never rebuilt) and catches both date boxes.
+    $(page.main).on('change', '#dw-from-date, #dw-to-date', function () {
         window._woo_apply_custom_range();
     });
+
+    // Re-fit the big numbers when the dashboard changes width
+    // (phone rotated, window resized, sidebar opened).
+    if (window.ResizeObserver) {
+        var _fitQueued = false;
+        new ResizeObserver(function () {
+            if (_fitQueued) return;
+            _fitQueued = true;
+            window.requestAnimationFrame(function () {
+                _fitQueued = false;
+                _dw_fit_numbers();
+            });
+        }).observe($(page.main).get(0));
+    }
+
+    // A chart tooltip is fixed to the screen; drop it when the page scrolls.
+    window.addEventListener("scroll", _dw_hide_tooltip, { passive: true });
 
     // ── Refresh button ────────────────────────────────────────
     page.add_inner_button(__("Refresh"), function () {
@@ -250,9 +271,25 @@ window._dash_switch = function (mode) {
 // ================================================================
 //  LOAD
 // ================================================================
+// Every load gets a number. A reply or a timer that belongs to an older
+// load checks the number and stops, so a quick second tap (Online/Offline,
+// a preset, Refresh) can never draw old charts onto the new page.
+window._woo_render_seq = 0;
+window._woo_charts     = [];
+
+function _dw_destroy_charts() {
+    (window._woo_charts || []).forEach(function (c) {
+        try { c.destroy(); } catch (e) { /* already gone */ }
+    });
+    window._woo_charts = [];
+}
+
 function _dash_load(mode, fd, td, periodLabel) {
     var page = window._woo_page_ref;
     if (!page) return;
+    var seq = ++window._woo_render_seq;
+    _dw_hide_tooltip();
+    _dw_destroy_charts();
     $(page.main).find(".dw,.dw-loading").remove();
     $(page.main).append('<div class="dw-loading">Loading dashboard…</div>');
 
@@ -266,16 +303,19 @@ function _dash_load(mode, fd, td, periodLabel) {
         },
         freeze: false,
         callback: function (r) {
+            if (seq !== window._woo_render_seq) return;   // a newer load has started
             $(page.main).find(".dw-loading").remove();
             if (r.message) {
                 _dash_cjs(function () {
-                    _dash_build(r.message, mode, fd, td, periodLabel || "All Time");
+                    if (seq !== window._woo_render_seq) return;
+                    _dash_build(r.message, mode, fd, td, periodLabel || "All Time", seq);
                 });
             } else {
                 $(page.main).append('<div class="dw-loading">No data found.</div>');
             }
         },
         error: function () {
+            if (seq !== window._woo_render_seq) return;
             $(page.main).find(".dw-loading").remove();
             $(page.main).append('<div class="dw-loading">Failed to load. Please refresh.</div>');
         }
@@ -287,18 +327,39 @@ function _dash_cjs(cb) {
     var s = document.createElement("script");
     s.src = "https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js";
     s.onload = cb;
+    // On a weak mobile connection the chart library may not arrive. Show the
+    // numbers anyway; _dash_charts() simply skips drawing.
+    s.onerror = function () { cb(); };
     document.head.appendChild(s);
 }
 
-function _dash_build(data, mode, fd, td, periodLabel) {
+function _dash_build(data, mode, fd, td, periodLabel, seq) {
     var html = mode === "offline"
         ? _offline_html(data, fd, td, periodLabel)
         : _online_html(data, fd, td, periodLabel);
     var page = window._woo_page_ref;
+    $(page.main).find(".dw").remove();
     $(page.main).append(html);
-    setTimeout(function () { _dash_animate(data, mode); }, 120);
-    setTimeout(function () { _fill_bars();               }, 540);
-    setTimeout(function () { _dash_charts(data, mode);  }, 360);
+    _dw_fit_numbers();
+
+    function current() { return seq === undefined || seq === window._woo_render_seq; }
+    setTimeout(function () { if (current()) _dash_animate(data, mode); }, 120);
+    setTimeout(function () { if (current()) _fill_bars();              }, 540);
+    setTimeout(function () { if (current()) _dash_charts(data, mode);  }, 360);
+}
+
+// Big numbers stay on one line. If one is too long for its tile (a crore
+// figure on a small phone), step its font size down until it fits, so a
+// number is never cut off and never wraps in the middle.
+function _dw_fit_numbers() {
+    document.querySelectorAll(".dw .dw-kv").forEach(function (el) {
+        el.style.fontSize = "";
+        var size = parseFloat(window.getComputedStyle(el).fontSize) || 26;
+        while (size > 13 && el.scrollWidth > el.clientWidth + 1) {
+            size -= 1;
+            el.style.fontSize = size + "px";
+        }
+    });
 }
 
 
@@ -309,15 +370,62 @@ function _dash_styles() {
     if (document.getElementById("_dash_css")) return;
     var s = document.createElement("style");
     s.id  = "_dash_css";
+
+    // ── Rules that switch on as there is more room ─────────────
+    // Each block is written once and used twice: in a container query
+    // (the normal path) and in a screen-width fallback for browsers
+    // that do not have container queries (before 2023).
+    var W_KPI_2 = ".dw-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}";
+    var W_3UP   = ".dw-kpis,.dw-snap{grid-template-columns:repeat(3,minmax(0,1fr))}";
+    var W_PAIRS = ".dw-g2{grid-template-columns:repeat(2,minmax(0,1fr))}";
+
+    // Inside a card, chosen by the width of that card
+    var C_TAX4  = ".dw-tax-tot{grid-template-columns:repeat(4,minmax(0,1fr))}";
+    var C_RANK  = ".dw-srow,.dw-srow-hd{grid-template-columns:minmax(32px,1fr) minmax(0,1fr) auto auto;"
+                +   "grid-template-areas:'bar name cnt val';gap:8px;padding:7px 0}"
+                + ".dw-srow-hd{padding:5px 0}"
+                + ".dw-srow-hd .dw-h-bar{display:block}"
+                + ".dw-sn{font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}";
+    var C_PIPE  = ".dw-pipe{display:flex;align-items:stretch;gap:0}"
+                + ".dw-ps{flex:1 1 0;min-width:0}"
+                + ".dw-pa{display:flex}"
+                + ".dw-pl{font-size:8px}";
+    var C_FEED  = ".dw-feed-hd{display:grid}"
+                + ".dw-feed-hd,.dw-frow{grid-template-columns:minmax(0,1.4fr) minmax(0,1.6fr) minmax(0,1fr) minmax(0,1fr) minmax(0,1.2fr);"
+                +   "gap:8px;align-items:center}"
+                + ".dw-frow{display:grid;grid-template-areas:'id cust date amt badge';padding:7px 0}"
+                + ".dw-fline{display:contents}"
+                + ".dw-fline .dw-fdate-2{display:none}"
+                + ".dw-famt,.dw-fbadge{text-align:left;min-width:0}";
+
     s.textContent = ""
-        + ".dw{padding:14px 20px 56px;max-width:1400px;margin:0 auto}"
+        // ── Page ──────────────────────────────────────────────
+        + ".dw{padding:14px 20px 56px;max-width:1400px;margin:0 auto;"
+        +   "container-type:inline-size;container-name:dw}"
+        // Frappe's own container already has side padding on small screens
+        + "@media (max-width:767.98px){.dw{padding-left:0;padding-right:0}}"
+        // The header date chip only fits Frappe's one-row header on wide screens
+        + "@media (max-width:1199.98px){#dw-datebar{display:none!important}}"
+        // On phones Frappe gives the title 58% of the header and cuts it at a
+        // quarter of the screen ("Orders ..."). Only the menu button shares
+        // the row here, so the title may take the rest.
+        + "@media (max-width:767.98px){"
+        +   "#page-woocommerce-dashboard .page-head .page-title{flex:1 1 0;max-width:none;min-width:0}"
+        +   "#page-woocommerce-dashboard .page-head .page-actions{flex:0 0 auto;width:auto}"
+        +   "#page-woocommerce-dashboard .page-head .title-text{max-width:calc(100vw - 112px)}"
+        + "}"
+
+        // ── Top bar ───────────────────────────────────────────
         + ".dw-topbar{display:flex;align-items:center;justify-content:space-between;"
         +   "padding:14px 18px;background:#fff;border:0.5px solid #e2e8f0;"
         +   "border-radius:12px;margin-bottom:12px;flex-wrap:wrap;gap:12px}"
+        + ".dw-topbar>div{min-width:0}"
         + ".dw-ttl{font-size:16px;font-weight:500;color:#111;margin-bottom:2px}"
-        + ".dw-sub{font-size:11px;color:#94a3b8}"
+        + ".dw-sub{font-size:11px;color:#94a3b8;overflow-wrap:break-word}"
+        + ".dw-topbar-r{display:flex;align-items:center;gap:10px;flex-wrap:wrap}"
         + ".dw-chips{display:flex;gap:8px;flex-wrap:wrap}"
-        + ".dw-chip{font-size:11px;font-weight:500;padding:3px 10px;border-radius:999px;border:0.5px solid}"
+        + ".dw-chip{font-size:11px;font-weight:500;padding:3px 10px;border-radius:999px;"
+        +   "border:0.5px solid;white-space:nowrap}"
         + ".dw-period-badge{display:inline-flex;align-items:center;gap:6px;"
         +   "background:#FAEEDA;color:#633806;border:1.5px solid #BA7517;"
         +   "border-radius:8px;padding:5px 12px;font-size:12px;font-weight:600;"
@@ -325,30 +433,59 @@ function _dash_styles() {
         + ".dw-period-tag{display:inline-block;background:#EAF3DE;color:#27500A;"
         +   "border:0.5px solid #639922;border-radius:4px;padding:1px 7px;"
         +   "font-size:9px;font-weight:600;text-transform:uppercase;letter-spacing:.05em;"
-        +   "margin-left:6px;vertical-align:middle}"
+        +   "margin-left:6px;vertical-align:middle;white-space:nowrap}"
         + ".dw-toggle{display:flex;background:#f1f5f9;border-radius:10px;padding:4px;gap:0}"
         + ".dw-tb{padding:8px 22px;border-radius:8px;border:none;cursor:pointer;"
         +   "font-size:13px;font-weight:500;transition:all .2s ease;outline:none}"
+        + ".dw-tb:focus-visible{box-shadow:0 0 0 2px #fff,0 0 0 4px #378ADD}"
         + ".dw-notice{border-radius:8px;padding:7px 14px;margin-bottom:14px;"
-        +   "font-size:11px;font-weight:500}"
+        +   "font-size:11px;font-weight:500;overflow-wrap:break-word}"
         + ".dw-notice-g{background:#EAF3DE;border:0.5px solid #639922;color:#27500A}"
         + ".dw-notice-b{background:#E6F1FB;border:0.5px solid #378ADD;color:#0C447C}"
+
+        // ── Active filter bar (holds the From / To boxes) ─────
         + ".dw-period-bar{background:#FFF7ED;border:1.5px solid #F59E0B;"
         +   "border-radius:10px;padding:10px 16px;margin-bottom:16px;"
-        +   "display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px}"
+        +   "display:flex;align-items:center;justify-content:space-between;"
+        +   "flex-wrap:wrap;gap:10px 18px}"
+        + ".dw-period-bar.dw-period-all{background:#f8fafc;border-color:#e2e8f0}"
+        + ".dw-period-main{flex:1 1 240px;min-width:0}"
         + ".dw-period-bar-lbl{font-size:13px;font-weight:600;color:#633806}"
-        + ".dw-period-bar-range{font-size:11px;color:#92400e}"
+        + ".dw-period-bar-range{font-size:11px;color:#92400e;overflow-wrap:break-word}"
+        + ".dw-period-bar-note{font-size:11px;color:#92400e;font-weight:500;margin-top:2px}"
+        + ".dw-period-all .dw-period-bar-lbl{color:#374151}"
+        + ".dw-period-all .dw-period-bar-range,.dw-period-all .dw-period-bar-note{color:#64748b}"
+        + ".dw-period-ctl{display:flex;gap:8px;flex:1 1 264px;max-width:340px;min-width:0}"
+        + ".dw-df{display:flex;flex-direction:column;flex:1 1 0;min-width:0;margin:0;"
+        +   "background:#fff;border:1px solid #e2e8f0;border-radius:8px;"
+        +   "padding:3px 10px 4px;cursor:text;"
+        +   "transition:border-color .15s,box-shadow .15s}"
+        + ".dw-df:focus-within{border-color:#F59E0B;box-shadow:0 0 0 3px rgba(245,158,11,.22)}"
+        + ".dw-df span{font-size:9px;font-weight:600;text-transform:uppercase;"
+        +   "letter-spacing:.06em;color:#94a3b8;line-height:1.5}"
+        + ".dw-df input{border:none;background:transparent;font-size:13px;font-weight:600;"
+        +   "color:#374151;outline:none;font-family:inherit;padding:0;margin:0;"
+        +   "width:100%;min-width:0;min-height:24px}"
+
+        // ── Section heading ───────────────────────────────────
         + ".dw-sh{display:flex;align-items:center;gap:8px;margin:22px 0 10px}"
         + ".dw-sl{font-size:10px;font-weight:500;text-transform:uppercase;"
-        +   "letter-spacing:.08em;color:#94a3b8;white-space:nowrap}"
-        + ".dw-sl-line{flex:1;height:0.5px;background:#e2e8f0}"
-        + ".dw-g3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:14px}"
-        + ".dw-g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-bottom:14px}"
+        +   "letter-spacing:.08em;color:#94a3b8;min-width:0;line-height:1.7}"
+        + ".dw-sl-tag{display:inline-block;font-size:9px;font-weight:600;text-transform:uppercase;"
+        +   "letter-spacing:.06em;color:#639922;background:#EAF3DE;border-radius:4px;"
+        +   "padding:1px 6px;margin-left:4px;white-space:nowrap;line-height:1.5}"
+        + ".dw-sl-line{flex:1 1 16px;min-width:16px;height:0.5px;background:#e2e8f0}"
+
+        // ── Grids: one column first, more as the page gets wider ──
+        + ".dw-g3{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;margin-bottom:14px}"
+        + ".dw-g2{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;margin-bottom:14px}"
+        + ".dw-g2>*,.dw-g3>*{min-width:0}"
+
+        // ── KPI tile ──────────────────────────────────────────
         + ".dw-kpi{background:#fff;border:0.5px solid #e2e8f0;border-radius:12px;"
-        +   "padding:15px 17px;position:relative;overflow:hidden;cursor:default;"
+        +   "padding:15px 17px;position:relative;cursor:default;"
+        +   "display:flex;flex-direction:column;"
         +   "transition:transform .18s,box-shadow .18s,border-color .2s}"
-        + ".dw-kpi:hover{transform:translateY(-4px);"
-        +   "box-shadow:0 8px 22px rgba(0,0,0,.09);border-color:#bbb}"
         + ".dw-kpi::before{content:'';position:absolute;top:0;left:0;right:0;"
         +   "height:3px;border-radius:12px 12px 0 0}"
         + ".dw-kpi.kg::before{background:#639922}.dw-kpi.kg .dw-kv{color:#27500A}"
@@ -357,76 +494,131 @@ function _dash_styles() {
         + ".dw-kpi.ka::before{background:#BA7517}.dw-kpi.ka .dw-kv{color:#633806}"
         + ".dw-kpi.kp::before{background:#7F77DD}.dw-kpi.kp .dw-kv{color:#3C3489}"
         + ".dw-kpi.kc::before{background:#D85A30}.dw-kpi.kc .dw-kv{color:#712B13}"
-        + ".dw-kl{font-size:11px;font-weight:500;color:#64748b;margin-bottom:4px}"
-        + ".dw-kv{font-size:26px;font-weight:500;line-height:1;"
+        + ".dw-kl{font-size:11px;font-weight:500;color:#64748b;margin-bottom:4px;"
+        +   "overflow-wrap:break-word}"
+        // One line, never cut: _dw_fit_numbers() shrinks a value that is too long
+        + ".dw-kv{font-size:26px;font-weight:500;line-height:1.1;white-space:nowrap;"
         +   "font-variant-numeric:tabular-nums;margin-bottom:4px}"
         + ".dw-ktr{font-size:10px;font-weight:500;margin-bottom:4px}"
         + ".dw-t-up{color:#27500A}.dw-t-dn{color:#791F1F}.dw-t-fl{color:#94a3b8}"
         + ".dw-t-inv-up{color:#791F1F}.dw-t-inv-dn{color:#27500A}"
         + ".dw-knote{font-size:9px;font-weight:500;color:#BA7517;background:#FAEEDA;"
-        +   "border-radius:4px;padding:1px 6px;display:inline-block;margin-bottom:5px}"
-        + ".dw-ks{font-size:10px;color:#94a3b8;margin-bottom:8px}"
+        +   "border-radius:4px;padding:1px 6px;align-self:flex-start;max-width:100%;"
+        +   "overflow-wrap:break-word;margin-bottom:5px}"
+        + ".dw-ks{font-size:10px;color:#94a3b8;margin-bottom:8px;line-height:1.45;"
+        +   "overflow-wrap:break-word}"
         + ".dw-bar{height:3px;border-radius:999px;background:#e2e8f0}"
+        + ".dw-kpi>.dw-bar{margin-top:auto}"      // bars line up along the bottom of a row
         + ".dw-barf{height:100%;border-radius:999px;transition:width 1.1s ease;width:0}"
+
+        // ── Card. A size container: its contents follow its own width ──
         + ".dw-card{background:#fff;border:0.5px solid #e2e8f0;border-radius:12px;"
-        +   "padding:16px 18px;transition:box-shadow .18s}"
-        + ".dw-card:hover{box-shadow:0 4px 14px rgba(0,0,0,.07)}"
+        +   "padding:16px 18px;container-type:inline-size;container-name:dwc;"
+        +   "transition:box-shadow .18s}"
         + ".dw-ct{font-size:13px;font-weight:500;color:#111;margin-bottom:2px}"
-        + ".dw-cs{font-size:11px;color:#94a3b8;margin-bottom:12px}"
+        + ".dw-cs{font-size:11px;color:#94a3b8;margin-bottom:12px;overflow-wrap:break-word}"
         + ".dw-stc{background:#f8fafc;border:0.5px solid #e2e8f0;border-radius:10px;"
         +   "padding:12px 14px;transition:transform .15s}"
-        + ".dw-stc:hover{transform:translateY(-2px)}"
         + ".dw-stl{font-size:10px;font-weight:500;text-transform:uppercase;"
-        +   "letter-spacing:.05em;color:#94a3b8;margin-bottom:5px}"
-        + ".dw-stv{font-size:13px;font-weight:500;color:#111;margin-bottom:2px;word-break:break-word}"
+        +   "letter-spacing:.05em;color:#94a3b8;margin-bottom:5px;line-height:1.7}"
+        + ".dw-stv{font-size:13px;font-weight:500;color:#111;margin-bottom:2px;"
+        +   "overflow-wrap:break-word}"
         + ".dw-sts{font-size:10px;color:#94a3b8;margin-bottom:6px}"
-        + ".dw-tax-row{display:flex;justify-content:space-between;align-items:center;"
+        + ".dw-pair{display:flex;justify-content:space-between;align-items:center;gap:10px}"
+        + ".dw-pair>:first-child{min-width:0}"
+        + ".dw-pair>:last-child{flex-shrink:0;white-space:nowrap}"
+
+        // ── Tax blocks (offline) ──────────────────────────────
+        + ".dw-tax-row{display:flex;justify-content:space-between;align-items:center;gap:10px;"
         +   "padding:6px 0;border-bottom:0.5px solid #e2e8f0}"
         + ".dw-tax-row:last-of-type{border-bottom:none}"
         + ".dw-tax-lbl{display:flex;align-items:center;gap:7px;font-size:11px;color:#64748b}"
         + ".dw-tax-dot{width:9px;height:9px;border-radius:2px;flex-shrink:0}"
-        + ".dw-tax-val{font-size:12px;font-weight:500}"
-        + ".dw-tds-row{display:flex;justify-content:space-between;align-items:center;"
+        + ".dw-tax-val{font-size:12px;font-weight:500;white-space:nowrap}"
+        + ".dw-tds-row{display:flex;justify-content:space-between;align-items:center;gap:10px;"
         +   "background:#FCEBEB;border-radius:6px;padding:6px 10px;margin:6px 0}"
-        + ".dw-net-row{display:flex;justify-content:space-between;align-items:center;"
+        + ".dw-net-row{display:flex;justify-content:space-between;align-items:center;gap:10px;"
         +   "background:#EAF3DE;border-radius:6px;padding:8px 10px;margin-top:8px}"
-        + ".dw-leg-row{display:flex;align-items:center;gap:6px;margin-bottom:6px}"
-        + ".dw-leg-dot{width:9px;height:9px;border-radius:2px;flex-shrink:0}"
-        + ".dw-leg-lbl{font-size:11px;color:#64748b;flex:1;min-width:0;"
-        +   "overflow-wrap:anywhere;line-height:1.35}"
-        + ".dw-leg-val{font-size:11px;font-weight:500;color:#111}"
+        + ".dw-tax-tot{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));"
+        +   "gap:12px 8px;margin-top:12px;padding-top:12px;border-top:0.5px solid #e2e8f0}"
+        + ".dw-tax-tot>div{text-align:center;min-width:0}"
+
+        // ── Doughnut + legend. The legend keeps a readable width; when the
+        //    card cannot give it that, it moves under the doughnut. ──────
+        + ".dw-donut{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;"
+        +   "gap:14px 18px}"
+        + ".dw-donut-chart{width:140px;height:140px;flex:0 0 140px;position:relative}"
+        + ".dw-donut-legend{flex:1 1 170px;min-width:min(100%,170px)}"
+        + ".dw-leg-row{display:flex;align-items:flex-start;gap:8px;margin-bottom:6px}"
+        + ".dw-leg-row:last-child{margin-bottom:0}"
+        + ".dw-leg-dot{width:9px;height:9px;border-radius:2px;flex-shrink:0;margin-top:3px}"
+        + ".dw-leg-lbl{font-size:11px;color:#64748b;flex:1 1 auto;min-width:0;"
+        +   "overflow-wrap:break-word;line-height:1.35}"
+        + ".dw-leg-val{font-size:11px;font-weight:500;color:#111;flex-shrink:0;"
+        +   "font-variant-numeric:tabular-nums}"
+
+        // ── Order value buckets and state bars ────────────────
+        + ".dw-bkt{margin-bottom:10px}"
+        + ".dw-bkt-track{height:8px;border-radius:4px;background:#e2e8f0}"
+        + ".dw-bkt-fill{height:100%;border-radius:4px;width:0;transition:width 1.1s ease}"
         + ".dw-hbar-row{display:flex;align-items:center;gap:8px;margin-bottom:8px}"
-        + ".dw-hbar-lbl{font-size:10px;color:#94a3b8;width:100px;flex-shrink:0;"
+        + ".dw-hbar-lbl{font-size:10px;color:#94a3b8;width:clamp(76px,30%,120px);flex-shrink:0;"
         +   "text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}"
-        + ".dw-hbar-track{flex:1;height:16px;border-radius:4px;background:#f1f5f9;overflow:hidden}"
+        + ".dw-hbar-track{flex:1;min-width:0;height:16px;border-radius:4px;background:#f1f5f9;overflow:hidden}"
         + ".dw-hbar-fill{height:100%;border-radius:4px;transition:width 1s ease;width:0;"
         +   "display:flex;align-items:center;justify-content:flex-end;padding-right:5px}"
         + ".dw-hbar-outer{font-size:10px;font-weight:500;color:#555;min-width:20px}"
-        + ".dw-srow{display:flex;align-items:center;gap:8px;padding:7px 0;"
+
+        // ── Ranked list. Narrow card: name on its own line, bar and
+        //    figures under it. Wide card: one line (C_RANK). ──────────
+        + ".dw-srow,.dw-srow-hd{display:grid;grid-template-columns:minmax(0,1fr) auto auto;"
+        +   "gap:4px 10px;align-items:center}"
+        + ".dw-srow{grid-template-areas:'name name name' 'bar cnt val';padding:8px 0;"
         +   "border-bottom:0.5px solid #e2e8f0}"
         + ".dw-srow:last-child{border-bottom:none}"
-        + ".dw-sn{font-size:11px;color:#111;flex:1;min-width:0;overflow:hidden;"
-        +   "text-overflow:ellipsis;white-space:nowrap}"
-        + ".dw-sc{font-size:10px;font-weight:500;color:#555;min-width:18px;text-align:right}"
-        + ".dw-sv{font-size:11px;color:#27500A;min-width:64px;text-align:right}"
-        + ".dw-sbw{flex:1;min-width:32px;height:4px;border-radius:999px;background:#e2e8f0}"
+        + ".dw-srow-hd{grid-template-areas:'name cnt val';padding:5px 0;"
+        +   "border-bottom:0.5px solid #e2e8f0;margin-bottom:2px}"
+        + ".dw-srow-hd span{font-size:10px;font-weight:500;color:#94a3b8}"
+        + ".dw-srow-hd .dw-h-bar{grid-area:bar;display:none}"
+        + ".dw-srow-hd .dw-h-name{grid-area:name}"
+        + ".dw-srow-hd .dw-h-cnt{grid-area:cnt;min-width:22px;text-align:right}"
+        + ".dw-srow-hd .dw-h-val{grid-area:val;min-width:66px;text-align:right}"
+        + ".dw-sn{grid-area:name;font-size:12px;color:#111;min-width:0;line-height:1.35;"
+        +   "overflow-wrap:break-word}"
+        + ".dw-sc{grid-area:cnt;font-size:10px;font-weight:500;color:#555;min-width:22px;text-align:right}"
+        + ".dw-sv{grid-area:val;font-size:11px;color:#27500A;min-width:66px;text-align:right;white-space:nowrap}"
+        + ".dw-sbw{grid-area:bar;min-width:32px;height:4px;border-radius:999px;background:#e2e8f0}"
         + ".dw-sbf{height:100%;border-radius:999px;transition:width 1.1s ease;width:0}"
-        + ".dw-feed-hd{display:grid;grid-template-columns:1.4fr 1.6fr 1fr 1fr 1.2fr;"
-        +   "gap:8px;padding:6px 0;border-bottom:0.5px solid #e2e8f0;margin-bottom:4px}"
+
+        // ── Recent orders. Narrow card: two lines per order.
+        //    Wide card: the five-column table (C_FEED). ───────────────
+        + ".dw-feed-hd{display:none;padding:6px 0;border-bottom:0.5px solid #e2e8f0;margin-bottom:4px}"
         + ".dw-feed-hd span{font-size:10px;font-weight:500;color:#94a3b8;"
         +   "text-transform:uppercase;letter-spacing:.04em}"
-        + ".dw-frow{display:grid;grid-template-columns:1.4fr 1.6fr 1fr 1fr 1.2fr;"
-        +   "gap:8px;padding:7px 0;border-bottom:0.5px solid #e2e8f0;"
-        +   "align-items:center;transition:background .12s;border-radius:4px}"
+        + ".dw-frow{padding:9px 0;border-bottom:0.5px solid #e2e8f0;"
+        +   "transition:background .12s;border-radius:4px}"
         + ".dw-frow:last-child{border-bottom:none}"
-        + ".dw-frow:hover{background:#f8fafc}"
-        + ".dw-oid{font-size:12px;font-weight:500;overflow:hidden;"
-        +   "text-overflow:ellipsis;white-space:nowrap}"
-        + ".dw-fcust{font-size:12px;color:#111;overflow:hidden;"
-        +   "text-overflow:ellipsis;white-space:nowrap}"
-        + ".dw-fdate{font-size:11px;color:#94a3b8}"
-        + ".dw-famt{font-size:12px;font-weight:500;color:#27500A}"
-        + ".dw-badge{font-size:10px;font-weight:500;padding:1px 7px;border-radius:999px}"
+        + ".dw-fline{display:flex;align-items:center;gap:12px}"
+        + ".dw-fline+.dw-fline{margin-top:4px}"
+        + ".dw-oid{grid-area:id;font-size:12px;font-weight:500;overflow:hidden;"
+        +   "text-overflow:ellipsis;white-space:nowrap;flex:1 1 auto;min-width:0}"
+        + ".dw-fcust{grid-area:cust;font-size:12px;color:#111;overflow:hidden;"
+        +   "text-overflow:ellipsis;white-space:nowrap;flex:1 1 auto;min-width:0}"
+        + ".dw-fdate{grid-area:date;font-size:11px;color:#94a3b8;white-space:nowrap;flex-shrink:0}"
+        + ".dw-fdate-2{display:none}"
+        // Very small phone: three lines. Order number and amount, then the
+        // customer on a line of their own, then date and status.
+        + "@container dwc (max-width:269.98px){"
+        +   ".dw-fline{flex-wrap:wrap;row-gap:3px}"
+        +   ".dw-fline .dw-fdate{display:none}"
+        +   ".dw-fline .dw-fcust{flex:1 1 100%}"
+        +   ".dw-fline .dw-fdate-2{display:block;margin-right:auto}"
+        + "}"
+        + ".dw-famt{grid-area:amt;font-size:12px;font-weight:500;color:#27500A;"
+        +   "white-space:nowrap;flex-shrink:0;min-width:58px;text-align:right}"
+        + ".dw-fbadge{grid-area:badge;flex-shrink:0;text-align:right}"
+        + ".dw-badge{font-size:10px;font-weight:500;padding:1px 7px;border-radius:999px;"
+        +   "display:inline-block;white-space:nowrap}"
         + ".db-sh{background:#E1F5EE;color:#085041}"
         + ".db-pr{background:#E6F1FB;color:#0C447C}"
         + ".db-pe{background:#FAEEDA;color:#633806}"
@@ -436,38 +628,78 @@ function _dash_styles() {
         + ".db-cp{background:#EAF3DE;color:#27500A}"
         + ".db-tb{background:#E6F1FB;color:#0C447C}"
         + ".db-td{background:#FAEEDA;color:#633806}"
-        + ".dw-pipe{display:flex;align-items:stretch;margin:12px 0 14px}"
-        + ".dw-ps{flex:1;text-align:center}"
-        + ".dw-pb{border-radius:10px;padding:11px 4px;"
+
+        // ── Pipeline. Narrow card: stages wrap into rows, arrows hidden.
+        //    Wide card: one row with arrows (C_PIPE). ────────────────
+        + ".dw-pipe{display:grid;grid-template-columns:repeat(auto-fit,minmax(74px,1fr));"
+        +   "gap:6px;margin:12px 0 14px}"
+        + ".dw-ps{text-align:center;min-width:0}"
+        + ".dw-pb{border-radius:10px;padding:11px 4px;height:100%;"
         +   "transition:transform .15s,box-shadow .15s;cursor:default}"
-        + ".dw-pb:hover{transform:translateY(-3px);box-shadow:0 5px 14px rgba(0,0,0,.09)}"
-        + ".dw-pn{font-size:20px;font-weight:500;line-height:1;margin-bottom:2px;"
+        + ".dw-pn{font-size:20px;font-weight:500;line-height:1;margin-bottom:3px;"
         +   "font-variant-numeric:tabular-nums}"
-        + ".dw-pl{font-size:8px;font-weight:500;text-transform:uppercase;letter-spacing:.04em}"
-        + ".dw-pa{width:14px;flex-shrink:0;display:flex;align-items:center;justify-content:center}"
+        + ".dw-pl{font-size:9px;font-weight:500;text-transform:uppercase;letter-spacing:.04em;"
+        +   "overflow-wrap:break-word}"
+        + ".dw-pa{display:none;width:14px;flex-shrink:0;align-items:center;justify-content:center}"
         + ".dw-fbar{background:#f8fafc;border-radius:8px;padding:10px 14px;margin-bottom:8px}"
         + ".dw-fbar:last-child{margin-bottom:0}"
-        + ".dw-fbar-hd{display:flex;justify-content:space-between;align-items:center;margin-bottom:4px}"
-        + ".dw-fbar-lbl{font-size:11px;font-weight:500;color:#64748b}"
-        + ".dw-fbar-pct{font-size:13px;font-weight:500}"
+        + ".dw-fbar-hd{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:4px}"
+        + ".dw-fbar-lbl{font-size:11px;font-weight:500;color:#64748b;min-width:0;overflow-wrap:break-word}"
+        + ".dw-fbar-pct{font-size:13px;font-weight:500;flex-shrink:0;white-space:nowrap}"
         + ".dw-fbar-track{height:6px;border-radius:999px;background:#e2e8f0}"
         + ".dw-fbar-fill{height:100%;border-radius:999px;transition:width 1.2s ease;width:0}"
-        + ".dw-csg{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:14px}"
-        + ".dw-cst{background:#f8fafc;border-radius:10px;padding:12px 10px;"
-        +   "text-align:center;transition:transform .15s}"
-        + ".dw-cst:hover{transform:translateY(-2px)}"
+
+        // ── Customer statistics ───────────────────────────────
+        + ".dw-csg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:14px}"
+        + ".dw-cst{background:#f8fafc;border-radius:10px;padding:12px 6px;"
+        +   "text-align:center;min-width:0;transition:transform .15s}"
         + ".dw-csv{font-size:22px;font-weight:500;margin-bottom:3px;font-variant-numeric:tabular-nums}"
         + ".dw-csl{font-size:10px;font-weight:500;color:#94a3b8;"
-        +   "text-transform:uppercase;letter-spacing:.04em}"
+        +   "text-transform:uppercase;letter-spacing:.04em;line-height:1.7}"
+        + ".dw-csl .dw-period-tag{display:block;width:fit-content;margin:3px auto 0}"
+
+        // ── Monthly tax rows (offline) ────────────────────────
         + ".dw-tax-mo-row{display:flex;align-items:center;gap:8px;margin-bottom:8px}"
         + ".dw-tax-mo-lbl{font-size:10px;color:#94a3b8;width:44px;flex-shrink:0}"
-        + ".dw-tax-seg-wrap{flex:1;height:14px;border-radius:4px;background:#f1f5f9;overflow:hidden;display:flex}"
+        + ".dw-tax-seg-wrap{flex:1;min-width:0;height:14px;border-radius:4px;background:#f1f5f9;overflow:hidden;display:flex}"
         + ".dw-tds-pill{height:14px;border-radius:4px;background:#FCEBEB;border:0.5px solid #F09595;"
-        +   "display:flex;align-items:center;justify-content:center;flex-shrink:0;min-width:24px}"
-        + ".dw-tds-inner{font-size:8px;font-weight:500;color:#791F1F}"
-        + ".dw-tax-mo-val{font-size:10px;color:#94a3b8;width:52px;text-align:right;flex-shrink:0}"
+        +   "display:flex;align-items:center;justify-content:center;flex-shrink:0;min-width:24px;max-width:30%}"
+        + ".dw-tds-inner{font-size:8px;font-weight:500;color:#791F1F;white-space:nowrap}"
+        + ".dw-tax-mo-val{font-size:10px;color:#94a3b8;width:58px;text-align:right;flex-shrink:0;white-space:nowrap}"
+        + ".dw-tax-key{display:flex;gap:6px 14px;flex-wrap:wrap;margin-top:10px}"
+        + ".dw-tax-key span{display:flex;align-items:center;gap:4px;font-size:10px;color:#64748b}"
+        + ".dw-tax-key i{width:10px;height:10px;border-radius:2px;display:inline-block}"
+
         + ".dw-loading{text-align:center;padding:80px 20px;font-size:14px;color:#94a3b8}"
         + ".dw-empty{text-align:center;padding:24px 0;font-size:13px;color:#94a3b8;font-style:italic}"
+
+        // ── Wider page: more columns ──────────────────────────
+        + "@container dw (min-width:420px){" + W_KPI_2 + "}"
+        + "@container dw (min-width:720px){" + W_3UP   + "}"
+        + "@container dw (min-width:760px){" + W_PAIRS + "}"
+        // ── Wider card: the one-line / table forms ────────────
+        + "@container dwc (min-width:400px){" + C_TAX4 + "}"
+        + "@container dwc (min-width:440px){" + C_RANK + "}"
+        + "@container dwc (min-width:520px){" + C_PIPE + "}"
+        + "@container dwc (min-width:560px){" + C_FEED + "}"
+        // ── Browsers without container queries: same rules by screen width ──
+        + "@supports not (container-type:inline-size){"
+        +   "@media (min-width:576px){" + W_KPI_2 + "}"
+        +   "@media (min-width:992px){" + W_3UP + W_PAIRS + "}"
+        +   "@media (min-width:1200px){" + C_TAX4 + C_RANK + C_PIPE + C_FEED + "}"
+        + "}"
+
+        // ── Lift-on-hover only where there is a real pointer ──
+        + "@media (hover:hover){"
+        +   ".dw-kpi:hover{transform:translateY(-4px);"
+        +     "box-shadow:0 8px 22px rgba(0,0,0,.09);border-color:#bbb}"
+        +   ".dw-card:hover{box-shadow:0 4px 14px rgba(0,0,0,.07)}"
+        +   ".dw-stc:hover{transform:translateY(-2px)}"
+        +   ".dw-cst:hover{transform:translateY(-2px)}"
+        +   ".dw-frow:hover{background:#f8fafc}"
+        +   ".dw-pb:hover{transform:translateY(-3px);box-shadow:0 5px 14px rgba(0,0,0,.09)}"
+        + "}"
+
         + "@keyframes _dwIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}"
         + ".dw-kpi:nth-child(1){animation:_dwIn .4s .04s ease both}"
         + ".dw-kpi:nth-child(2){animation:_dwIn .4s .08s ease both}"
@@ -475,7 +707,11 @@ function _dash_styles() {
         + ".dw-kpi:nth-child(4){animation:_dwIn .4s .16s ease both}"
         + ".dw-kpi:nth-child(5){animation:_dwIn .4s .20s ease both}"
         + ".dw-kpi:nth-child(6){animation:_dwIn .4s .24s ease both}"
-        + ".dw-card,.dw-stc{animation:_dwIn .4s .28s ease both}";
+        + ".dw-card,.dw-stc{animation:_dwIn .4s .28s ease both}"
+        + "@media (prefers-reduced-motion:reduce){"
+        +   ".dw-kpi,.dw-card,.dw-stc{animation:none!important}"
+        +   ".dw-barf,.dw-sbf,.dw-hbar-fill,.dw-fbar-fill,.dw-bkt-fill{transition:none}"
+        + "}";
     document.head.appendChild(s);
 }
 
@@ -517,17 +753,20 @@ function _ptag(label) {
 
 function _sechd(lbl, periodLabel) {
     var pt = (periodLabel && periodLabel !== "All Time")
-        ? ' <span style="font-size:9px;font-weight:600;text-transform:uppercase;'
-          + 'letter-spacing:.06em;color:#639922;background:#EAF3DE;border-radius:4px;'
-          + 'padding:1px 6px;margin-left:4px">' + periodLabel + "</span>"
+        ? ' <span class="dw-sl-tag">' + periodLabel + "</span>"
         : "";
     return '<div class="dw-sh"><span class="dw-sl">' + lbl + pt
          + '</span><div class="dw-sl-line"></div></div>';
 }
 
-// Period bar with mode-aware right label
+var _DW_DATE_STYLE = "border:none;background:transparent;box-shadow:none;outline:none;"
+    + "padding:0;margin:0;height:auto;min-height:24px;width:100%;min-width:0;"
+    + "font-size:13px;font-weight:600;color:#374151;font-family:inherit";
+
+// Active filter bar: period on the left, From / To boxes on the right.
+// Always drawn (also for All Time) because it holds the date boxes.
 function _period_bar(periodLabel, fd, td, mode) {
-    if (!periodLabel || periodLabel === "All Time") return "";
+    var allTime = (!periodLabel || periodLabel === "All Time");
     var months = ["Jan","Feb","Mar","Apr","May","Jun",
                   "Jul","Aug","Sep","Oct","Nov","Dec"];
     var rangeStr = "";
@@ -540,13 +779,61 @@ function _period_bar(periodLabel, fd, td, mode) {
     var modeNote = (mode === "offline")
         ? "ERPNext native status · drafts included"
         : "Active orders only · drafts included";
-    return '<div class="dw-period-bar">'
-        + '<div>'
-        + '<div class="dw-period-bar-lbl">📅 Active filter: ' + periodLabel + "</div>"
-        + (rangeStr ? '<div class="dw-period-bar-range">' + rangeStr + " · All sections filtered to this period</div>" : "")
+    var rangeLine = allTime
+        ? "Every order is included · pick dates to filter"
+        : (rangeStr ? rangeStr + " · All sections filtered to this period" : "");
+    return '<div class="dw-period-bar' + (allTime ? " dw-period-all" : "") + '">'
+        + '<div class="dw-period-main">'
+        + '<div class="dw-period-bar-lbl">📅 Active filter: ' + (allTime ? "All Time" : periodLabel) + "</div>"
+        + (rangeLine ? '<div class="dw-period-bar-range">' + rangeLine + "</div>" : "")
+        + '<div class="dw-period-bar-note">' + modeNote + "</div>"
         + "</div>"
-        + '<span style="font-size:11px;color:#92400e;font-weight:500">' + modeNote + "</span>"
+        // The look of the two boxes is set inline, as it was when they lived
+        // in the header, so a desk theme that restyles every <input> or
+        // <label> on the site cannot change them.
+        + '<div class="dw-period-ctl">'
+        + '<div class="dw-df"><span>From</span>'
+        + '<input type="date" id="dw-from-date" aria-label="From date" style="' + _DW_DATE_STYLE
+        + '" value="' + _dw_attr(fd || "") + '"></div>'
+        + '<div class="dw-df"><span>To</span>'
+        + '<input type="date" id="dw-to-date" aria-label="To date" style="' + _DW_DATE_STYLE
+        + '" value="' + _dw_attr(td || "") + '"></div>'
+        + "</div>"
         + "</div>";
+}
+
+// Heading row of a ranked list (same columns as _ranked_rows)
+function _dw_ranked_head(nameLabel, countLabel) {
+    return '<div class="dw-srow-hd">'
+        + '<span class="dw-h-bar"></span>'
+        + '<span class="dw-h-name">' + nameLabel + "</span>"
+        + '<span class="dw-h-cnt">' + countLabel + "</span>"
+        + '<span class="dw-h-val">Revenue</span>'
+        + "</div>";
+}
+
+// Label on the left, figure on the right; the figure never wraps or shrinks
+function _dw_pair(left, right, extraStyle) {
+    return '<div class="dw-pair"' + (extraStyle ? ' style="' + extraStyle + '"' : "") + ">"
+        + left + right + "</div>";
+}
+
+// Doughnut with its legend beside it, or under it when the card is narrow
+function _dw_donut_block(canvasId, ariaLabel, fallbackText, legendHtml) {
+    return '<div class="dw-donut">'
+        + '<div class="dw-donut-chart">'
+        + '<canvas id="' + canvasId + '" role="img" aria-label="' + ariaLabel + '">' + fallbackText + "</canvas></div>"
+        + '<div class="dw-donut-legend">' + legendHtml + "</div></div>";
+}
+
+// One "order value" bucket row
+function _dw_bucket_row(label, count, pct, color) {
+    return '<div class="dw-bkt">'
+        + _dw_pair('<span style="font-size:11px;color:#64748b">' + label + "</span>",
+                '<span style="font-size:11px;font-weight:500;color:#111">' + (count || 0) + " orders</span>",
+                "margin-bottom:3px")
+        + '<div class="dw-bkt-track"><div class="dw-bkt-fill" style="background:' + color
+        + '" data-w="' + pct + '"></div></div></div>';
 }
 
 function _kpi(cls, lbl, vid, val, trendHtml, note, sub, fid, fc, fw) {
@@ -627,7 +914,7 @@ function _ranked_rows(items, colors, maxRev) {
         H += '<div class="dw-srow">'
            + '<div class="dw-sbw"><div class="dw-sbf" style="background:'
            + colors[i % colors.length] + '" data-w="' + pct + '"></div></div>'
-           + '<span class="dw-sn">' + (itm.name || "—") + "</span>"
+           + '<span class="dw-sn" title="' + _dw_attr(itm.name || "") + '">' + (itm.name || "—") + "</span>"
            + '<span class="dw-sc">' + (itm.qty || itm.cnt || 0) + "</span>"
            + '<span class="dw-sv">' + _INR(itm.rev || 0) + "</span>"
            + "</div>";
@@ -640,12 +927,22 @@ function _feed_rows(feed, badgeFn, idColor) {
     var H = "";
     for (var i = 0; i < feed.length; i++) {
         var f = feed[i];
+        // Two groups: on a narrow card each group is one line; on a wide
+        // card the groups dissolve (display:contents) and the five cells
+        // sit in the table columns named in the stylesheet.
         H += '<div class="dw-frow">'
-           + '<div class="dw-oid" style="color:' + idColor + '">' + (f.name || "—") + "</div>"
-           + '<div class="dw-fcust">' + (f.customer || "—") + "</div>"
+           + '<div class="dw-fline">'
+           + '<div class="dw-oid" style="color:' + idColor + '" title="' + _dw_attr(f.name || "") + '">' + (f.name || "—") + "</div>"
            + '<div class="dw-fdate">' + (f.transaction_date || "—") + "</div>"
            + '<div class="dw-famt">'  + _INR(f.grand_total || 0) + "</div>"
-           + "<div>" + badgeFn(f.status) + "</div>"
+           + "</div>"
+           + '<div class="dw-fline">'
+           + '<div class="dw-fcust" title="' + _dw_attr(f.customer || "") + '">' + (f.customer || "—") + "</div>"
+           // Second copy of the date, shown only on a very small phone,
+           // where the first line is kept for the order number and amount.
+           + '<div class="dw-fdate dw-fdate-2" aria-hidden="true">' + (f.transaction_date || "—") + "</div>"
+           + '<div class="dw-fbadge">' + badgeFn(f.status) + "</div>"
+           + "</div>"
            + "</div>";
     }
     return H;
@@ -676,10 +973,10 @@ function _customer_stats_html(sn, rateColor, periodLabel) {
         + '<span style="font-size:13px;font-weight:500;color:#3C3489">' + (sn.repeat_rate || 0) + "%</span>"
         + '<span style="font-size:10px;color:#94a3b8">100%</span>'
         + "</div>"
-        + '<div style="margin-top:14px;padding-top:14px;border-top:0.5px solid #e2e8f0;display:flex;justify-content:space-between;align-items:center">'
-        + '<span style="font-size:11px;color:#64748b">Avg orders per customer</span>'
-        + '<span style="font-size:22px;font-weight:500;color:' + rateColor + '">' + (sn.avg_per_customer || 0) + "</span>"
-        + "</div></div>";
+        + _dw_pair('<span style="font-size:11px;color:#64748b">Avg orders per customer</span>',
+                '<span style="font-size:22px;font-weight:500;color:' + rateColor + '">' + (sn.avg_per_customer || 0) + "</span>",
+                "margin-top:14px;padding-top:14px;border-top:0.5px solid #e2e8f0")
+        + "</div>";
     return H;
 }
 
@@ -712,7 +1009,7 @@ function _dash_topbar(mode, kp, fd, td, periodLabel) {
             ? "TAALPLUS CHC Private Limited · taalhealthcare.com · Online orders only"
             : "TAALPLUS CHC Private Limited · In-clinic · Offline orders only") + "</div>"
         + "</div>"
-        + '<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">'
+        + '<div class="dw-topbar-r">'
         + '<div class="dw-toggle">'
         + '<button class="dw-tb" onclick="window._dash_switch(\'online\')"'
         + ' style="background:' + (isOnline ? "#378ADD" : "transparent")
@@ -751,7 +1048,7 @@ function _online_html(d, fd, td, periodLabel) {
 
     // S1: KPIs
     H += _sechd("Section 1: Revenue & order KPIs", periodLabel);
-    H += '<div class="dw-g3">';
+    H += '<div class="dw-g3 dw-kpis">';
 
     var revLabel = pl_active ? periodLabel + " revenue (Online)" : "Total revenue (Online)";
     H += _kpi("kg", revLabel, "dw-k1", _INR(kp.total_revenue||0),
@@ -802,7 +1099,7 @@ function _online_html(d, fd, td, periodLabel) {
 
     // S2: Snapshot
     H += _sechd("Section 2: Snapshot summary", periodLabel);
-    H += '<div class="dw-g3">';
+    H += '<div class="dw-g3 dw-snap">';
 
     var tcSub = (sn.top_cust_cnt||0) + " orders · " + _INR(sn.top_cust_rev||0);
     if ((sn.top_customer||"").indexOf(" & ") !== -1) {
@@ -818,14 +1115,14 @@ function _online_html(d, fd, td, periodLabel) {
     var fs  = kp.fulfil_shipped||0, fsp = kp.fulfil_ship_proc||0;
     H += '<div class="dw-stc"><div class="dw-stl">Fulfillment rates ' + _ptag(periodLabel) + "</div>"
        + '<div style="margin-bottom:10px">'
-       + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">'
-       + '<span style="font-size:10px;color:#64748b">Shipped + Delivered</span>'
-       + '<span style="font-size:12px;font-weight:500;color:#085041">' + fs + "%</span></div>"
+       + _dw_pair('<span style="font-size:10px;color:#64748b">Shipped + Delivered</span>',
+               '<span style="font-size:12px;font-weight:500;color:#085041">' + fs + "%</span>",
+               "margin-bottom:4px")
        + '<div class="dw-bar"><div class="dw-barf" style="background:#1D9E75" data-w="' + fs + '"></div></div></div>'
        + '<div>'
-       + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">'
-       + '<span style="font-size:10px;color:#64748b">All active (+ Processing)</span>'
-       + '<span style="font-size:12px;font-weight:500;color:#0C447C">' + fsp + "%</span></div>"
+       + _dw_pair('<span style="font-size:10px;color:#64748b">All active (+ Processing)</span>',
+               '<span style="font-size:12px;font-weight:500;color:#0C447C">' + fsp + "%</span>",
+               "margin-bottom:4px")
        + '<div class="dw-bar"><div class="dw-barf" style="background:#378ADD" data-w="' + fsp + '"></div></div></div>'
        + ((fs===fsp&&fsp>0)?'<div style="font-size:9px;color:#94a3b8;margin-top:6px;font-style:italic">Equal: no Processing orders in this period</div>':"")
        + "</div>";
@@ -838,19 +1135,13 @@ function _online_html(d, fd, td, periodLabel) {
     var stLeg="";for(var i=0;i<wsl.length;i++){stLeg+='<div class="dw-leg-row"><span class="dw-leg-dot" style="background:'+_woo_color(wsl[i])+'"></span><span class="dw-leg-lbl">'+wsl[i]+'</span><span class="dw-leg-val">'+(wsv[i]||0)+'</span></div>';}
     H += '<div class="dw-card"><div class="dw-ct">WooCommerce order status ' + _ptag(periodLabel) + "</div>"
        + '<div class="dw-cs">' + _pcs("Online orders · all statuses · woocommerce_status", periodLabel) + "</div>"
-       + '<div style="display:flex;gap:16px;align-items:center">'
-       + '<div style="width:140px;height:140px;flex:0 0 140px;position:relative">'
-       + '<canvas id="dw-ch1" role="img" aria-label="Status doughnut">Status</canvas></div>'
-       + '<div style="flex:1;min-width:0">'+stLeg+'</div></div></div>';
+       + _dw_donut_block("dw-ch1", "Status doughnut", "Status", stLeg) + "</div>";
     var pm=ch.payment||{},pml=pm.labels||[],pmv=(pm.datasets&&pm.datasets[0]&&pm.datasets[0].values)||[];
     var pmC=["#378ADD","#7F77DD","#D85A30","#888780","#639922","#D4537E"];
     var pmLeg="";for(var j=0;j<pml.length;j++){pmLeg+='<div class="dw-leg-row"><span class="dw-leg-dot" style="background:'+pmC[j%pmC.length]+'"></span><span class="dw-leg-lbl">'+pml[j]+'</span><span class="dw-leg-val">'+(pmv[j]||0)+'</span></div>';}
     H += '<div class="dw-card"><div class="dw-ct">Payment method ' + _ptag(periodLabel) + "</div>"
        + '<div class="dw-cs">' + _pcs("Online · Active orders · woocommerce_payment_method", periodLabel) + "</div>"
-       + '<div style="display:flex;gap:16px;align-items:center">'
-       + '<div style="width:140px;height:140px;flex:0 0 140px;position:relative">'
-       + '<canvas id="dw-ch2" role="img" aria-label="Payment doughnut">Payment</canvas></div>'
-       + '<div style="flex:1;min-width:0">'+pmLeg+'</div></div></div>';
+       + _dw_donut_block("dw-ch2", "Payment doughnut", "Payment", pmLeg) + "</div>";
     H += "</div>";
 
     // S4: Order value + Top states
@@ -858,15 +1149,17 @@ function _online_html(d, fd, td, periodLabel) {
     H += '<div class="dw-g2">';
     var ob=ch.order_buckets||{},obl=ob.labels||[],obv=(ob.datasets&&ob.datasets[0]&&ob.datasets[0].values)||[],obr=ob.revenue||[];
     var obMax=Math.max.apply(null,obv)||1;var obC=["#D4537E","#378ADD","#639922","#7F77DD","#D85A30"];
-    var bktH="";for(var bi=0;bi<obl.length;bi++){var bp=Math.round((obv[bi]/obMax)*100);bktH+='<div style="margin-bottom:10px"><div style="display:flex;justify-content:space-between;margin-bottom:3px"><span style="font-size:11px;color:#64748b">'+obl[bi]+'</span><span style="font-size:11px;font-weight:500;color:#111">'+(obv[bi]||0)+' orders</span></div><div style="height:8px;border-radius:4px;background:#e2e8f0"><div style="height:100%;border-radius:4px;background:'+obC[bi%obC.length]+';width:0;transition:width 1.1s ease" data-w="'+bp+'"></div></div></div>';}
+    var bktH="";for(var bi=0;bi<obl.length;bi++){var bp=Math.round((obv[bi]/obMax)*100);bktH+=_dw_bucket_row(obl[bi],obv[bi],bp,obC[bi%obC.length]);}
     var mbIdx=obv.indexOf(Math.max.apply(null,obv));
     H += '<div class="dw-card"><div class="dw-ct">Order value distribution ' + _ptag(periodLabel) + "</div>"
        + '<div class="dw-cs">' + _pcs("Online · Active orders · base_net_total buckets", periodLabel) + "</div>"
        + bktH
-       + '<div style="margin-top:10px;padding-top:10px;border-top:0.5px solid #e2e8f0;display:flex;justify-content:space-between"><span style="font-size:10px;color:#94a3b8">Most orders in</span><span style="font-size:12px;font-weight:500;color:#639922">'+(obl[mbIdx]||"")+'</span></div></div>';
+       + _dw_pair('<span style="font-size:10px;color:#94a3b8">Most orders in</span>',
+               '<span style="font-size:12px;font-weight:500;color:#639922">'+(obl[mbIdx]||"")+'</span>',
+               "margin-top:10px;padding-top:10px;border-top:0.5px solid #e2e8f0") + "</div>";
     var ts=ch.top_states||{},tsl=ts.labels||[],tsv=(ts.datasets&&ts.datasets[0]&&ts.datasets[0].values)||[],tsr=ts.revenue||[];
     var tsMax=Math.max.apply(null,tsv)||1;var tsC=["#378ADD","#1D9E75","#7F77DD","#D85A30","#639922","#BA7517","#D4537E","#888780"];
-    var stateH="";for(var si=0;si<tsl.length;si++){var sp=Math.round((tsv[si]/tsMax)*100);stateH+='<div class="dw-hbar-row"><span class="dw-hbar-lbl">'+tsl[si]+'</span><div class="dw-hbar-track"><div class="dw-hbar-fill" style="background:'+tsC[si%tsC.length]+'" data-w="'+sp+'">'+(sp>25?'<span style="font-size:9px;font-weight:500;color:#fff">'+(tsv[si]||0)+'</span>':'')+'</div></div>'+(sp<=25?'<span class="dw-hbar-outer">'+(tsv[si]||0)+'</span>':'')+'</div>';}
+    var stateH="";for(var si=0;si<tsl.length;si++){var sp=Math.round((tsv[si]/tsMax)*100);stateH+='<div class="dw-hbar-row"><span class="dw-hbar-lbl" title="'+_dw_attr(tsl[si]||"")+'">'+tsl[si]+'</span><div class="dw-hbar-track"><div class="dw-hbar-fill" style="background:'+tsC[si%tsC.length]+'" data-w="'+sp+'">'+(sp>25?'<span style="font-size:9px;font-weight:500;color:#fff">'+(tsv[si]||0)+'</span>':'')+'</div></div>'+(sp<=25?'<span class="dw-hbar-outer">'+(tsv[si]||0)+'</span>':'')+'</div>';}
     if(!stateH)stateH='<div class="dw-empty">No state data for this period</div>';
     H += '<div class="dw-card"><div class="dw-ct">Top states by order count ' + _ptag(periodLabel) + "</div>"
        + '<div class="dw-cs">' + _pcs("Online · Active orders · Address state", periodLabel) + "</div>"
@@ -890,12 +1183,12 @@ function _online_html(d, fd, td, periodLabel) {
     var items=t5.items||[],im=items.length>0?(items[0].rev||1):1;
     H += '<div class="dw-card"><div class="dw-ct">Top items by revenue ' + _ptag(periodLabel) + "</div>"
        + '<div class="dw-cs">' + _pcs("Online · Active orders · item amounts", periodLabel) + "</div>"
-       + '<div style="display:flex;gap:8px;padding:5px 0;border-bottom:0.5px solid #e2e8f0;margin-bottom:2px"><div style="flex:1;min-width:32px"></div><span style="font-size:10px;font-weight:500;color:#94a3b8;flex:1;min-width:0">Item</span><span style="font-size:10px;font-weight:500;color:#94a3b8;min-width:22px;text-align:right">Qty</span><span style="font-size:10px;font-weight:500;color:#94a3b8;min-width:66px;text-align:right">Revenue</span></div>'
+       + _dw_ranked_head("Item", "Qty")
        + _ranked_rows(items, iColors, im) + "</div>";
     var custs=t5.customers||[],cm=custs.length>0?(custs[0].rev||1):1;
     H += '<div class="dw-card"><div class="dw-ct">Top customers by revenue ' + _ptag(periodLabel) + "</div>"
        + '<div class="dw-cs">' + _pcs("Online · Active orders · item amounts", periodLabel) + "</div>"
-       + '<div style="display:flex;gap:8px;padding:5px 0;border-bottom:0.5px solid #e2e8f0;margin-bottom:2px"><div style="flex:1;min-width:32px"></div><span style="font-size:10px;font-weight:500;color:#94a3b8;flex:1;min-width:0">Customer</span><span style="font-size:10px;font-weight:500;color:#94a3b8;min-width:22px;text-align:right">Ord</span><span style="font-size:10px;font-weight:500;color:#94a3b8;min-width:66px;text-align:right">Revenue</span></div>'
+       + _dw_ranked_head("Customer", "Ord")
        + _ranked_rows(custs, cColors, cm) + "</div>";
     H += "</div>";
 
@@ -956,7 +1249,7 @@ function _offline_html(d, fd, td, periodLabel) {
        + (pl_active ? " · Period: <strong>" + periodLabel + "</strong>" : "") + "</div>";
 
     H += _sechd("Section 1: Revenue & order KPIs", periodLabel);
-    H += '<div class="dw-g3">';
+    H += '<div class="dw-g3 dw-kpis">';
     var revLbl2 = pl_active ? periodLabel + " revenue (Offline)" : "Total revenue (Offline)";
     H += _kpi("kg",revLbl2,"dw-k1",_INR(kp.total_revenue||0),_trend_html(kp.month_rev_trend,false),null,_pcs("SUM(base_net_total) · Offline Sales Orders",periodLabel),"dw-kf1","#639922",100);
     var c2lbl2 = pl_active ? periodLabel + " revenue" : "This month's revenue";
@@ -969,7 +1262,7 @@ function _offline_html(d, fd, td, periodLabel) {
     H += "</div>";
 
     H += _sechd("Section 2: Snapshot summary", periodLabel);
-    H += '<div class="dw-g3">';
+    H += '<div class="dw-g3 dw-snap">';
 
     var tcSub2 = (sn.top_cust_cnt||0) + " Offline orders · " + _INR(sn.top_cust_rev||0);
     if ((sn.top_customer||"").indexOf(" & ") !== -1) {
@@ -984,10 +1277,10 @@ function _offline_html(d, fd, td, periodLabel) {
     taxBody+='<div class="dw-tax-row"><span class="dw-tax-lbl"><span class="dw-tax-dot" style="background:#1D9E75"></span>SGST</span><span class="dw-tax-val" style="color:#085041">'+_INR(sg)+"</span></div>";
     taxBody+='<div class="dw-tax-row"><span class="dw-tax-lbl"><span class="dw-tax-dot" style="background:#378ADD"></span>CGST</span><span class="dw-tax-val" style="color:#0C447C">'+_INR(cg)+"</span></div>";
     taxBody+='<div class="dw-tax-row"><span class="dw-tax-lbl"><span class="dw-tax-dot" style="background:#7F77DD"></span>IGST</span><span class="dw-tax-val" style="color:#3C3489">'+_INR(ig)+"</span></div>";
-    taxBody+='<div class="dw-tds-row"><span style="display:flex;align-items:center;gap:7px;font-size:11px;color:#791F1F"><span style="width:9px;height:9px;border-radius:2px;background:#E24B4A;flex-shrink:0"></span>TDS deducted</span><span style="font-size:12px;font-weight:500;color:#791F1F">- '+_INR(tds)+"</span></div>";
+    taxBody+='<div class="dw-tds-row"><span style="display:flex;align-items:center;gap:7px;font-size:11px;color:#791F1F"><span style="width:9px;height:9px;border-radius:2px;background:#E24B4A;flex-shrink:0"></span>TDS deducted</span><span style="font-size:12px;font-weight:500;color:#791F1F;white-space:nowrap">- '+_INR(tds)+"</span></div>";
     if(!hasAnyTax)taxBody+='<div style="font-size:9px;color:#BA7517;background:#FAEEDA;border-radius:4px;padding:2px 7px;margin:4px 0;display:inline-block">GST exempt · HSN 30049099</div>';
-    taxBody+='<div style="display:flex;justify-content:space-between;align-items:center;padding:5px 0;border-top:0.5px solid #e2e8f0;margin-top:4px"><span style="font-size:10px;color:#64748b">Gross tax collected</span><span style="font-size:11px;font-weight:500;color:#111">'+_INR(gross)+"</span></div>";
-    taxBody+='<div class="dw-net-row"><span style="font-size:11px;font-weight:500;color:#27500A">Net tax retained</span><span style="font-size:14px;font-weight:500;color:#27500A">'+_INR(net)+"</span></div>";
+    taxBody+=_dw_pair('<span style="font-size:10px;color:#64748b">Gross tax collected</span>','<span style="font-size:11px;font-weight:500;color:#111">'+_INR(gross)+"</span>","padding:5px 0;border-top:0.5px solid #e2e8f0;margin-top:4px");
+    taxBody+='<div class="dw-net-row"><span style="font-size:11px;font-weight:500;color:#27500A">Net tax retained</span><span style="font-size:14px;font-weight:500;color:#27500A;white-space:nowrap">'+_INR(net)+"</span></div>";
     H += '<div class="dw-stc"><div class="dw-stl">Tax collected ' + _ptag(periodLabel) + "</div>" + taxBody + "</div>";
     H += "</div>";
 
@@ -998,10 +1291,7 @@ function _offline_html(d, fd, td, periodLabel) {
     var stLeg2="";for(var k=0;k<stl.length;k++){stLeg2+='<div class="dw-leg-row"><span class="dw-leg-dot" style="background:'+(offStC[stl[k]]||"#888")+'"></span><span class="dw-leg-lbl">'+stl[k]+'</span><span class="dw-leg-val">'+(stv[k]||0)+'</span></div>';}
     H += '<div class="dw-card"><div class="dw-ct">Order status distribution ' + _ptag(periodLabel) + "</div>"
        + '<div class="dw-cs">' + _pcs("Offline orders · ERPNext status field", periodLabel) + "</div>"
-       + '<div style="display:flex;gap:16px;align-items:center">'
-       + '<div style="width:140px;height:140px;flex:0 0 140px;position:relative">'
-       + '<canvas id="dw-ch1" role="img" aria-label="Status doughnut">Status</canvas></div>'
-       + '<div style="flex:1;min-width:0">'+stLeg2+'</div></div></div>';
+       + _dw_donut_block("dw-ch1", "Status doughnut", "Status", stLeg2) + "</div>";
     var taxMonths=ch.tax_monthly||[];var taxMax=0;
     for(var tm=0;tm<taxMonths.length;tm++){var tg=(taxMonths[tm].sgst||0)+(taxMonths[tm].cgst||0)+(taxMonths[tm].igst||0);if(tg>taxMax)taxMax=tg;}
     var taxRows="";
@@ -1025,16 +1315,16 @@ function _offline_html(d, fd, td, periodLabel) {
     H += '<div class="dw-card"><div class="dw-ct">Tax breakdown ' + _ptag(periodLabel) + "</div>"
        + '<div class="dw-cs">' + _pcs("SGST + CGST + IGST stacked · TDS as deduction", periodLabel) + "</div>"
        + taxRows
-       + '<div style="display:flex;gap:14px;flex-wrap:wrap;margin-top:10px">'
-       + '<span style="display:flex;align-items:center;gap:4px;font-size:10px;color:#64748b"><span style="width:10px;height:10px;border-radius:2px;background:#1D9E75"></span>SGST</span>'
-       + '<span style="display:flex;align-items:center;gap:4px;font-size:10px;color:#64748b"><span style="width:10px;height:10px;border-radius:2px;background:#378ADD"></span>CGST</span>'
-       + '<span style="display:flex;align-items:center;gap:4px;font-size:10px;color:#64748b"><span style="width:10px;height:10px;border-radius:2px;background:#7F77DD"></span>IGST</span>'
-       + '<span style="display:flex;align-items:center;gap:4px;font-size:10px;color:#64748b"><span style="width:10px;height:10px;border-radius:2px;background:#E24B4A"></span>TDS deducted</span></div>'
-       + '<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px;padding-top:12px;border-top:0.5px solid #e2e8f0">'
-              + '<div style="text-align:center"><div style="font-size:12px;font-weight:500;color:#085041">'+_INR(totSg)+'</div><div style="font-size:9px;color:#94a3b8;margin-top:2px">Total SGST</div></div>'
-       + '<div style="text-align:center"><div style="font-size:12px;font-weight:500;color:#0C447C">'+_INR(totCg)+'</div><div style="font-size:9px;color:#94a3b8;margin-top:2px">Total CGST</div></div>'
-       + '<div style="text-align:center"><div style="font-size:12px;font-weight:500;color:#3C3489">'+_INR(totIg)+'</div><div style="font-size:9px;color:#94a3b8;margin-top:2px">Total IGST</div></div>'
-       + '<div style="text-align:center"><div style="font-size:12px;font-weight:500;color:#791F1F">- '+_INR(totTds)+'</div><div style="font-size:9px;color:#94a3b8;margin-top:2px">Total TDS</div></div>'
+       + '<div class="dw-tax-key">'
+       + '<span><i style="background:#1D9E75"></i>SGST</span>'
+       + '<span><i style="background:#378ADD"></i>CGST</span>'
+       + '<span><i style="background:#7F77DD"></i>IGST</span>'
+       + '<span><i style="background:#E24B4A"></i>TDS deducted</span></div>'
+       + '<div class="dw-tax-tot">'
+       + '<div><div style="font-size:12px;font-weight:500;color:#085041;white-space:nowrap">'+_INR(totSg)+'</div><div style="font-size:9px;color:#94a3b8;margin-top:2px">Total SGST</div></div>'
+       + '<div><div style="font-size:12px;font-weight:500;color:#0C447C;white-space:nowrap">'+_INR(totCg)+'</div><div style="font-size:9px;color:#94a3b8;margin-top:2px">Total CGST</div></div>'
+       + '<div><div style="font-size:12px;font-weight:500;color:#3C3489;white-space:nowrap">'+_INR(totIg)+'</div><div style="font-size:9px;color:#94a3b8;margin-top:2px">Total IGST</div></div>'
+       + '<div><div style="font-size:12px;font-weight:500;color:#791F1F;white-space:nowrap">- '+_INR(totTds)+'</div><div style="font-size:9px;color:#94a3b8;margin-top:2px">Total TDS</div></div>'
        + "</div></div>";
     H += "</div>";
 
@@ -1042,15 +1332,18 @@ function _offline_html(d, fd, td, periodLabel) {
     H += '<div class="dw-g2">';
     var ob2=ch.order_buckets||{},obl2=ob2.labels||[],obv2=(ob2.datasets&&ob2.datasets[0]&&ob2.datasets[0].values)||[];
     var obMax2=Math.max.apply(null,obv2)||1;var obC2=["#D4537E","#378ADD","#639922","#7F77DD","#D85A30"];
-    var bktH2="";for(var bi2=0;bi2<obl2.length;bi2++){var bp2=Math.round((obv2[bi2]/obMax2)*100);bktH2+='<div style="margin-bottom:10px"><div style="display:flex;justify-content:space-between;margin-bottom:3px"><span style="font-size:11px;color:#64748b">'+obl2[bi2]+'</span><span style="font-size:11px;font-weight:500;color:#111">'+(obv2[bi2]||0)+' orders</span></div><div style="height:8px;border-radius:4px;background:#e2e8f0"><div style="height:100%;border-radius:4px;background:'+obC2[bi2%obC2.length]+';width:0;transition:width 1.1s ease" data-w="'+bp2+'"></div></div></div>';}
+    var bktH2="";for(var bi2=0;bi2<obl2.length;bi2++){var bp2=Math.round((obv2[bi2]/obMax2)*100);bktH2+=_dw_bucket_row(obl2[bi2],obv2[bi2],bp2,obC2[bi2%obC2.length]);}
     var mbIdx2=obv2.indexOf(Math.max.apply(null,obv2));
     H += '<div class="dw-card"><div class="dw-ct">Order value distribution ' + _ptag(periodLabel) + "</div>"
        + '<div class="dw-cs">' + _pcs("Offline orders grouped by base_net_total", periodLabel) + "</div>"
-       + bktH2+'<div style="margin-top:10px;padding-top:10px;border-top:0.5px solid #e2e8f0;display:flex;justify-content:space-between"><span style="font-size:10px;color:#94a3b8">Most orders in</span><span style="font-size:12px;font-weight:500;color:#639922">'+(obl2[mbIdx2]||"")+'</span></div></div>';
+       + bktH2
+       + _dw_pair('<span style="font-size:10px;color:#94a3b8">Most orders in</span>',
+               '<span style="font-size:12px;font-weight:500;color:#639922">'+(obl2[mbIdx2]||"")+'</span>',
+               "margin-top:10px;padding-top:10px;border-top:0.5px solid #e2e8f0") + "</div>";
     var items2=t5.items||[],im2=items2.length>0?(items2[0].rev||1):1;
     H += '<div class="dw-card"><div class="dw-ct">Top items by revenue ' + _ptag(periodLabel) + "</div>"
        + '<div class="dw-cs">' + _pcs("Offline Sales Order Items · top 6", periodLabel) + "</div>"
-       + '<div style="display:flex;gap:8px;padding:5px 0;border-bottom:0.5px solid #e2e8f0;margin-bottom:2px"><div style="flex:1;min-width:32px"></div><span style="font-size:10px;font-weight:500;color:#94a3b8;flex:1;min-width:0">Item</span><span style="font-size:10px;font-weight:500;color:#94a3b8;min-width:22px;text-align:right">Qty</span><span style="font-size:10px;font-weight:500;color:#94a3b8;min-width:66px;text-align:right">Revenue</span></div>'
+       + _dw_ranked_head("Item", "Qty")
        + _ranked_rows(items2, iColors, im2) + "</div>";
     H += "</div>";
 
@@ -1068,7 +1361,7 @@ function _offline_html(d, fd, td, periodLabel) {
     var custs2=t5.customers||[],cm2=custs2.length>0?(custs2[0].rev||1):1;
     H += '<div class="dw-card" style="margin-bottom:14px"><div class="dw-ct">Top customers by revenue ' + _ptag(periodLabel) + "</div>"
        + '<div class="dw-cs">' + _pcs("Offline orders only · top 5", periodLabel) + "</div>"
-       + '<div style="display:flex;gap:8px;padding:5px 0;border-bottom:0.5px solid #e2e8f0;margin-bottom:2px"><div style="flex:1;min-width:32px"></div><span style="font-size:10px;font-weight:500;color:#94a3b8;flex:1;min-width:0">Customer</span><span style="font-size:10px;font-weight:500;color:#94a3b8;min-width:22px;text-align:right">Ord</span><span style="font-size:10px;font-weight:500;color:#94a3b8;min-width:66px;text-align:right">Revenue</span></div>'
+       + _dw_ranked_head("Customer", "Ord")
        + _ranked_rows(custs2, cColors, cm2) + "</div>";
 
     H += _sechd("Section 7: Recent orders", periodLabel);
@@ -1159,6 +1452,33 @@ function _dw_esc(s) {
         .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
 
+// Same, and safe inside a quoted HTML attribute (title="...", value="...")
+function _dw_attr(s) {
+    return _dw_esc(s).replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+}
+
+// Colours for a chart, read from the card the chart sits on. The old code
+// asked the phone whether it was in dark mode; the cards are white either
+// way, so a phone in dark mode drew black rings and dark grid lines on white.
+function _dw_surface(canvas) {
+    var bg = "#ffffff";
+    var el = canvas;
+    while (el && el !== document.documentElement) {
+        var c = window.getComputedStyle(el).backgroundColor;
+        if (c && c !== "transparent" && c !== "rgba(0, 0, 0, 0)") { bg = c; break; }
+        el = el.parentElement;
+    }
+    var m = bg.match(/\d+(\.\d+)?/g) || [255, 255, 255];
+    var lum = (0.2126 * m[0] + 0.7152 * m[1] + 0.0722 * m[2]) / 255;
+    var dark = lum < 0.5;
+    return {
+        dark:   dark,
+        border: bg,
+        grid:   dark ? "rgba(255,255,255,0.09)" : "rgba(0,0,0,0.06)",
+        tick:   dark ? "#a8b0bd" : "#888780"
+    };
+}
+
 function _dw_tooltip_el() {
     var el = document.getElementById("dw-chart-tooltip");
     if (el) return el;
@@ -1167,7 +1487,7 @@ function _dw_tooltip_el() {
     el.style.cssText =
         "position:fixed;z-index:99999;pointer-events:none;opacity:0;" +
         "background:rgba(15,23,42,.96);color:#e2e8f0;border-radius:10px;" +
-        "padding:11px 14px;max-width:340px;" +
+        "padding:11px 14px;max-width:min(340px,calc(100vw - 16px));" +
         "font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;" +
         "font-size:11px;line-height:1.6;" +
         "box-shadow:0 10px 28px rgba(0,0,0,.38);" +
@@ -1241,13 +1561,27 @@ function _dw_external_tooltip(context) {
 
 function _dash_charts(d, mode) {
     _dw_hide_tooltip();
+    if (!window.Chart) return;          // chart library did not load; numbers still show
+    _dw_destroy_charts();
 
     var ch   = d.charts || {};
     var md   = ch.monthly_detail || {};
-    var dark = window.matchMedia("(prefers-color-scheme: dark)").matches;
-    var gc   = dark ? "rgba(255,255,255,0.07)" : "rgba(0,0,0,0.06)";
-    var lc   = dark ? "#94a3b8" : "#888780";
-    var bdr  = dark ? "#1a1a1a" : "#ffffff";
+    var any  = document.getElementById("dw-ch1") || document.getElementById("dw-ch3");
+    var surf = any ? _dw_surface(any) : { dark: false, border: "#ffffff",
+                                          grid: "rgba(0,0,0,0.06)", tick: "#888780" };
+    var dark = surf.dark;
+    var gc   = surf.grid;
+    var lc   = surf.tick;
+    var bdr  = surf.border;
+
+    // Make a chart and remember it, so the next load can remove it cleanly
+    function make(canvas, config) {
+        var old = window.Chart.getChart ? window.Chart.getChart(canvas) : null;
+        if (old) old.destroy();
+        var c = new Chart(canvas, config);
+        window._woo_charts.push(c);
+        return c;
+    }
 
     function qn(v){
         var n = parseFloat(v) || 0;
@@ -1316,7 +1650,7 @@ function _dash_charts(d, mode) {
                            "To Bill":"#2490ef","Cancelled":"#e74c3c","Draft":"#888780"};
         var stData = mode === "online" ? (ch.woo_status||{}) : (ch.status||{});
         var stL    = stData.labels || [];
-        new Chart(c1, {
+        make(c1, {
             type: "doughnut",
             data: {
                 labels:   stL,
@@ -1338,7 +1672,7 @@ function _dash_charts(d, mode) {
         var pm  = ch.payment || {};
         var pml = pm.labels  || [];
         var pmC = ["#378ADD","#7F77DD","#D85A30","#888780","#639922","#D4537E"];
-        new Chart(c2, {
+        make(c2, {
             type: "doughnut",
             data: {
                 labels:   pml,
@@ -1357,7 +1691,7 @@ function _dash_charts(d, mode) {
     if (c3) {
         var mr       = ch.monthly_rev || {};
         var revColor = mode === "online" ? "#639922" : "#D85A30";
-        new Chart(c3, {
+        make(c3, {
             type: "line",
             data: {
                 labels:   (mr.labels&&mr.labels.length) ? mr.labels : ["No data"],
@@ -1388,7 +1722,7 @@ function _dash_charts(d, mode) {
                     }
                 },
                 scales:{
-                    x:{ticks:{color:lc,font:{size:11},autoSkip:false,maxRotation:30},grid:{color:gc},border:{display:false}},
+                    x:{ticks:{color:lc,font:{size:11},autoSkip:true,autoSkipPadding:8,maxRotation:30},grid:{color:gc},border:{display:false}},
                     y:{beginAtZero:true,ticks:{color:lc,font:{size:10},callback:function(v){
                         return v>=1000?"\u20B9"+Math.round(v/1000)+"K":"\u20B9"+v;
                     }},grid:{color:gc},border:{display:false}}
@@ -1402,7 +1736,7 @@ function _dash_charts(d, mode) {
         var mo       = ch.monthly_ord || {};
         var barColor = mode === "online" ? "#378ADD" : "#639922";
         var hovColor = mode === "online" ? "#2563eb" : "#4d7c0f";
-        new Chart(c4, {
+        make(c4, {
             type: "bar",
             data: {
                 labels:   (mo.labels&&mo.labels.length) ? mo.labels : ["No data"],
@@ -1431,8 +1765,8 @@ function _dash_charts(d, mode) {
                     }
                 },
                 scales:{
-                    x:{ticks:{color:lc,font:{size:11},autoSkip:false,maxRotation:30},grid:{color:gc},border:{display:false}},
-                    y:{beginAtZero:true,ticks:{color:lc,font:{size:11},stepSize:1},grid:{color:gc},border:{display:false}}
+                    x:{ticks:{color:lc,font:{size:11},autoSkip:true,autoSkipPadding:8,maxRotation:30},grid:{color:gc},border:{display:false}},
+                    y:{beginAtZero:true,ticks:{color:lc,font:{size:11},precision:0,maxTicksLimit:8},grid:{color:gc},border:{display:false}}
                 }
             }
         });

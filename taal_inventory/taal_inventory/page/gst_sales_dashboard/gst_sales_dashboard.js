@@ -8,6 +8,22 @@
 //  page scripts into the shared window scope, so the un-prefixed helpers
 //  in woocommerce_dashboard.js (_INR, _kpi, _dash_styles ...) would
 //  collide if both pages were opened in one session.
+//
+//  Responsive layout (15 Dec 2026):
+//    - The page sizes itself from the width of the dashboard itself
+//      (CSS container queries), not from the screen width. Frappe
+//      gives a 752 px wide phone in landscape only 470 px of content,
+//      so the old screen-width rules chose the wrong layout.
+//    - Mobile first: fewest columns by default, more as it widens.
+//    - Doughnut + legend wrap instead of crushing the legend.
+//    - The month-wise matrix scrolls sideways inside its card with
+//      the Month column held in place.
+//    - Recent invoices / recent notes: three short lines per document
+//      on a narrow card, the table on a wide one.
+//    - The header date chip shows only on screens 1200 px and wider;
+//      below that it overflowed Frappe's fixed-height page header.
+//    - Chart colours follow the card they sit on, not the phone's
+//      dark-mode setting.
 // ================================================================
 
 frappe.pages["gst-sales-dashboard"].on_page_load = function (wrapper) {
@@ -63,6 +79,8 @@ frappe.pages["gst-sales-dashboard"].on_page_load = function (wrapper) {
     };
 
     // ── Date bar in the toolbar ──────────────────────────────────
+    // Shown on screens 1200 px and wider only (rule in _gd_styles). The
+    // "Active filter" bar inside the page carries the same information.
     var $bar = $(
         '<div id="gd-datebar" style="display:inline-flex;align-items:center;gap:6px;'
         + 'background:#FFFBEB;border:1.5px solid #F59E0B;border-radius:8px;'
@@ -123,6 +141,20 @@ frappe.pages["gst-sales-dashboard"].on_page_load = function (wrapper) {
     });
 
     page.add_inner_button(__("Export Excel"), function () { _gd_export_excel(); });
+
+    // Re-fit the big numbers when the dashboard changes width
+    // (phone rotated, window resized).
+    if (window.ResizeObserver) {
+        var fitQueued = false;
+        new ResizeObserver(function () {
+            if (fitQueued) return;
+            fitQueued = true;
+            window.requestAnimationFrame(function () {
+                fitQueued = false;
+                _gd_fit_numbers();
+            });
+        }).observe($(page.main).get(0));
+    }
 
     // ── Boot ─────────────────────────────────────────────────────
     _gd_styles();
@@ -259,10 +291,47 @@ function _gd_render(d) {
     var page = window._gd_page;
     $(page.main).find(".gd,.gd-loading").remove();
     $(page.main).append(_gd_html(d));
+    _gd_fit_numbers();
     _gd_bind_hover();
     setTimeout(function () { _gd_animate(d); },  110);
     setTimeout(function () { _gd_charts(d);  },  330);
     setTimeout(function () { _gd_fill_bars(); }, 520);
+}
+
+
+// Big numbers stay on one line. If one is too long for its tile, step its
+// font size down until it fits, so a figure is never cut off or wrapped.
+function _gd_fit_numbers() {
+    document.querySelectorAll(".gd .gd-kv, .gd .gd-stv").forEach(function (el) {
+        el.style.fontSize = "";
+        var size = parseFloat(window.getComputedStyle(el).fontSize) || 25;
+        while (size > 13 && el.scrollWidth > el.clientWidth + 1) {
+            size -= 1;
+            el.style.fontSize = size + "px";
+        }
+    });
+}
+
+// Colours for a chart, read from the card the chart sits on. The old code
+// asked the phone whether it was in dark mode; the cards are white either
+// way, so a phone in dark mode drew dark rings and grid lines on white.
+function _gd_surface(canvas) {
+    var bg = "#ffffff";
+    var el = canvas;
+    while (el && el !== document.documentElement) {
+        var c = window.getComputedStyle(el).backgroundColor;
+        if (c && c !== "transparent" && c !== "rgba(0, 0, 0, 0)") { bg = c; break; }
+        el = el.parentElement;
+    }
+    var m = bg.match(/\d+(\.\d+)?/g) || [255, 255, 255];
+    var lum = (0.2126 * m[0] + 0.7152 * m[1] + 0.0722 * m[2]) / 255;
+    var dark = lum < 0.5;
+    return {
+        dark:   dark,
+        border: bg,
+        grid:   dark ? "rgba(255,255,255,0.09)" : "rgba(0,0,0,0.06)",
+        tick:   dark ? "#a8b0bd" : "#888780"
+    };
 }
 
 
@@ -386,11 +455,11 @@ function _gd_html(d) {
     H += '<div class="gd-g2">';
     H += '<div class="gd-card"><div class="gd-ct">Document type</div>'
        + '<div class="gd-cs">Sales Invoice variants in this period</div>'
-       + '<div style="display:flex;gap:20px;align-items:center">'
-       + '<div style="width:140px;height:140px;flex:0 0 140px;position:relative">'
+       + '<div class="gd-donut">'
+       + '<div class="gd-donut-chart">'
        + '<canvas id="gd-ch-doc" role="img" aria-label="Document type breakdown"></canvas>'
        + "</div>"
-       + '<div style="flex:1;min-width:0">' + _gd_legend(d.doc_mix || []) + "</div></div></div>";
+       + '<div class="gd-donut-legend">' + _gd_legend(d.doc_mix || []) + "</div></div></div>";
     H += '<div class="gd-card"><div class="gd-ct">Status by month</div>'
        + '<div class="gd-cs">Invoice count per status</div>'
        + '<div style="position:relative;height:212px">'
@@ -568,6 +637,9 @@ function _gd_matrix(d) {
            + " \u00b7 the \u0394 column shows the change in Total.</div>";
     }
 
+    // Shown only while the card is narrower than the table (rule in _gd_styles)
+    H += '<div class="gd-swipe">Swipe sideways to see every column \u00b7 '
+       + "the Month column stays in place</div>";
     H += '<div class="gd-scroll"><table class="gd-mx"><thead><tr>';
     _GD_COLS.forEach(function (c) {
         H += "<th" + (c[2] ? "" : ' class="gd-l"') + ">" + c[1] + "</th>";
@@ -588,7 +660,7 @@ function _gd_matrix(d) {
 
     function rows(segKey, label, monthRows, subtotal, bg, fg, adjust) {
         H += '<tr class="gd-blk"><td colspan="' + span + '" style="background:'
-           + bg + ";color:" + fg + '">' + _gd_esc(label) + "</td></tr>";
+           + bg + ";color:" + fg + '"><span class="gd-blk-l">' + _gd_esc(label) + "</span></td></tr>";
 
         monthRows.forEach(function (r) {
             var tot = r.total - (adjust ? (adjust[r.sk] || 0) : 0);
@@ -746,13 +818,23 @@ function _gd_notes(d) {
         H += '<div class="gd-subhd">Recent notes</div>';
         H += '<div class="gd-nfeed gd-nhd"><span>Document</span><span>Against</span>'
            + "<span>Customer</span><span>Date</span><span>Amount</span><span>Type</span></div>";
+        // Three groups: one line each on a narrow card. On a wide card the
+        // groups dissolve (display:contents) and the cells take the table
+        // columns named in the stylesheet.
         rn.forEach(function (r) {
-            H += '<div class="gd-nfeed"><span class="gd-link">' + _gd_esc(r.name) + "</span>"
-               + '<span class="gd-muted">' + _gd_esc(r.against) + "</span>"
-               + "<span>" + _gd_esc(r.customer) + "</span>"
-               + '<span class="gd-muted">' + _gd_esc(r.date) + "</span>"
-               + '<span style="color:#791F1F">' + _gd_INR2(r.amount) + "</span>"
-               + "<span><span class=\"gd-bdg gd-bdg-p\">" + _gd_esc(r.kind) + "</span></span></div>";
+            H += '<div class="gd-nfeed gd-nr">'
+               + '<div class="gd-fl">'
+               + '<span class="gd-link gd-f-inv" title="' + _gd_esc(r.name) + '">' + _gd_esc(r.name) + "</span>"
+               + '<span class="gd-f-amt" style="color:#791F1F">' + _gd_INR2(r.amount) + "</span>"
+               + "</div>"
+               + '<div class="gd-fl">'
+               + '<span class="gd-f-cust" title="' + _gd_esc(r.customer) + '">' + _gd_esc(r.customer) + "</span>"
+               + '<span class="gd-f-st"><span class="gd-bdg gd-bdg-p">' + _gd_esc(r.kind) + "</span></span>"
+               + "</div>"
+               + '<div class="gd-fl gd-fl-meta">'
+               + '<span class="gd-muted gd-f-seg">' + _gd_esc(r.against) + "</span>"
+               + '<span class="gd-muted gd-f-date">' + _gd_esc(r.date) + "</span>"
+               + "</div></div>";
         });
     }
 
@@ -894,15 +976,21 @@ function _gd_feed(feed) {
         H += '<div class="gd-feed gd-r" '
            + "onclick=\"frappe.set_route('Form','Sales Invoice','" + _gd_esc(f.name) + "')\" "
            + 'role="button" tabindex="0">'
-           + '<span class="gd-link">' + _gd_esc(f.name) + "</span>"
-           + "<span>" + _gd_esc(f.customer) + "</span>"
-           + '<span class="gd-muted">' + _gd_esc(f.date) + "</span>"
-           + '<span class="gd-muted">' + _gd_esc(f.hsn) + "</span>"
-           + '<span class="gd-muted">' + _gd_esc(seg) + "</span>"
-           + "<span" + (f.amount < 0 ? ' style="color:#791F1F"' : ' style="color:#27500A"')
+           + '<div class="gd-fl">'
+           + '<span class="gd-link gd-f-inv" title="' + _gd_esc(f.name) + '">' + _gd_esc(f.name) + "</span>"
+           + '<span class="gd-f-amt"' + (f.amount < 0 ? ' style="color:#791F1F"' : ' style="color:#27500A"')
            + ">" + _gd_INR2(f.amount) + "</span>"
-           + '<span><span class="gd-bdg ' + (badge[f.status] || "gd-bdg-s") + '">'
-           + _gd_esc(f.status) + "</span></span></div>";
+           + "</div>"
+           + '<div class="gd-fl">'
+           + '<span class="gd-f-cust" title="' + _gd_esc(f.customer) + '">' + _gd_esc(f.customer) + "</span>"
+           + '<span class="gd-f-st"><span class="gd-bdg ' + (badge[f.status] || "gd-bdg-s") + '">'
+           + _gd_esc(f.status) + "</span></span>"
+           + "</div>"
+           + '<div class="gd-fl gd-fl-meta">'
+           + '<span class="gd-muted gd-f-date">' + _gd_esc(f.date) + "</span>"
+           + '<span class="gd-muted gd-f-hsn">' + _gd_esc(f.hsn) + "</span>"
+           + '<span class="gd-muted gd-f-seg">' + _gd_esc(seg) + "</span>"
+           + "</div></div>";
     });
 
     H += "</div>";
@@ -974,10 +1062,12 @@ function _gd_fill_bars() {
 function _gd_charts(d) {
     if (!window.Chart) return;
 
-    var dark = window.matchMedia("(prefers-color-scheme: dark)").matches;
-    var grid = dark ? "rgba(255,255,255,0.07)" : "rgba(0,0,0,0.06)";
-    var tick = dark ? "#94a3b8" : "#888780";
-    var brd  = dark ? "#1a1a1a" : "#ffffff";
+    var anyCanvas = document.querySelector(".gd canvas");
+    var surf = anyCanvas ? _gd_surface(anyCanvas)
+                         : { grid: "rgba(0,0,0,0.06)", tick: "#888780", border: "#ffffff" };
+    var grid = surf.grid;
+    var tick = surf.tick;
+    var brd  = surf.border;
 
     function destroy(c) {
         if (c && window.Chart.getChart) {
@@ -1290,26 +1380,68 @@ function _gd_styles() {
     if (document.getElementById("_gd_css")) return;
     var s = document.createElement("style");
     s.id = "_gd_css";
+
+    // ── Rules that switch on as there is more room ───────────────
+    // Written once, used twice: in a container query (the normal path)
+    // and in a screen-width fallback for browsers without container
+    // queries (before 2023).
+    var W_KPI_2 = ".gd-g4{grid-template-columns:repeat(2,minmax(0,1fr))}";
+    var W_KPI_4 = ".gd-g4{grid-template-columns:repeat(4,minmax(0,1fr))}";
+    var W_PAIRS = ".gd-g2{grid-template-columns:repeat(2,minmax(0,1fr))}";
+
+    // Inside a card, chosen by the width of that card
+    var C_G3    = ".gd-g3{grid-template-columns:repeat(3,minmax(0,1fr))}";
+    var C_EX    = ".gd-ex{flex-wrap:nowrap}"
+                + ".gd-ext{flex:1 1 0}"
+                + ".gd-fix{margin-left:0}";
+    var C_TABLE = ".gd-feed,.gd-nfeed{display:grid;gap:8px;align-items:center;padding:7px 0}"
+                + ".gd-fhd,.gd-nhd{display:grid}"
+                + ".gd-feed{grid-template-columns:minmax(0,1.2fr) minmax(0,1.4fr) minmax(0,.8fr) minmax(0,.8fr) minmax(0,1.1fr) minmax(0,.9fr) minmax(0,.9fr)}"
+                + ".gd-feed.gd-r{grid-template-areas:'inv cust date hsn seg amt st'}"
+                + ".gd-nfeed{grid-template-columns:minmax(0,1.2fr) minmax(0,1.2fr) minmax(0,1.3fr) minmax(0,.8fr) minmax(0,.9fr) minmax(0,.9fr)}"
+                + ".gd-nfeed.gd-nr{grid-template-areas:'inv seg cust date amt st'}"
+                + ".gd-fl{display:contents}"
+                + ".gd-fl-meta span+span::before{content:none}"
+                + ".gd-f-amt,.gd-f-st{text-align:left}";
+    var C_NOHINT = ".gd-swipe{display:none}";
+
     s.textContent = ""
-    + ".gd{padding:14px 20px 60px;max-width:1480px;margin:0 auto}"
+    // ── Page. A size container: the layout follows the width of .gd ──
+    + ".gd{padding:14px 20px 60px;max-width:1480px;margin:0 auto;"
+    +   "container-type:inline-size;container-name:gd}"
+    // Frappe's own container already has side padding on small screens
+    + "@media (max-width:767.98px){.gd{padding-left:0;padding-right:0}}"
+    // The header date chip only fits Frappe's one-row header on wide screens
+    + "@media (max-width:1199.98px){#gd-datebar{display:none!important}}"
+    // On phones let the page title use the header space next to the menu button
+    + "@media (max-width:767.98px){"
+    +   "#page-gst-sales-dashboard .page-head .page-title{flex:1 1 0;max-width:none;min-width:0}"
+    +   "#page-gst-sales-dashboard .page-head .page-actions{flex:0 0 auto;width:auto}"
+    +   "#page-gst-sales-dashboard .page-head .title-text{max-width:calc(100vw - 112px)}"
+    + "}"
     + ".gd-loading{text-align:center;padding:80px 20px;font-size:14px;color:#94a3b8}"
     + ".gd-empty{text-align:center;padding:26px 0;font-size:13px;color:#94a3b8;font-style:italic}"
 
+    // ── Top bar ──────────────────────────────────────────────────
     + ".gd-topbar{display:flex;align-items:center;justify-content:space-between;"
     +   "padding:14px 18px;background:#fff;border:0.5px solid #e2e8f0;border-radius:12px;"
     +   "margin-bottom:10px;flex-wrap:wrap;gap:12px}"
+    + ".gd-topbar>div{min-width:0}"
     + ".gd-ttl{font-size:16px;font-weight:500;color:#111;margin-bottom:2px}"
-    + ".gd-sub{font-size:11px;color:#94a3b8}"
+    + ".gd-sub{font-size:11px;color:#94a3b8;overflow-wrap:break-word}"
     + ".gd-controls{display:flex;align-items:center;gap:9px;flex-wrap:wrap}"
     + ".gd-sel{display:inline-flex;align-items:center;gap:7px;border:0.5px solid #cbd5e1;"
-    +   "border-radius:8px;padding:4px 10px;font-size:12px;background:#fff}"
-    + ".gd-sel span{color:#94a3b8;font-size:11px}"
+    +   "border-radius:8px;padding:4px 10px;font-size:12px;background:#fff;"
+    +   "margin:0;min-width:0;max-width:100%}"
+    + ".gd-sel:focus-within{border-color:#378ADD;box-shadow:0 0 0 3px rgba(55,138,221,.18)}"
+    + ".gd-sel span{color:#94a3b8;font-size:11px;flex-shrink:0}"
     + ".gd-sel select{border:none;background:transparent;font-size:12px;font-weight:500;"
-    +   "color:#111;outline:none;max-width:190px}"
+    +   "color:#111;outline:none;min-width:0;max-width:min(190px,52vw);min-height:24px}"
     + ".gd-chk{display:inline-flex;align-items:center;gap:6px;border:0.5px solid #cbd5e1;"
-    +   "border-radius:8px;padding:6px 11px;font-size:11.5px;color:#64748b;cursor:pointer}"
+    +   "border-radius:8px;padding:6px 11px;font-size:11.5px;color:#64748b;cursor:pointer;margin:0}"
+    + ".gd-chk input{margin:0}"
     + ".gd-chip{font-size:11px;font-weight:500;padding:3px 10px;border-radius:999px;"
-    +   "border:0.5px solid}"
+    +   "border:0.5px solid;white-space:nowrap}"
     + ".gd-chip-g{background:#EAF3DE;color:#27500A;border-color:#639922}"
     + ".gd-chip-b{background:#E6F1FB;color:#0C447C;border-color:#378ADD}"
     + ".gd-chip-r{background:#FCEBEB;color:#791F1F;border-color:#F09595}"
@@ -1317,49 +1449,57 @@ function _gd_styles() {
     + ".gd-period{background:#FFF7ED;border:1.5px solid #F59E0B;border-radius:10px;"
     +   "padding:9px 15px;margin-bottom:10px;display:flex;justify-content:space-between;"
     +   "flex-wrap:wrap;gap:8px;align-items:center}"
+    + ".gd-period>div{min-width:0}"
     + ".gd-period-l{font-size:13px;font-weight:600;color:#633806}"
-    + ".gd-period-r{font-size:11px;color:#92400e}"
+    + ".gd-period-r{font-size:11px;color:#92400e;overflow-wrap:break-word}"
     + ".gd-period-note{font-size:11px;color:#92400e;font-weight:500}"
     + ".gd-notice{background:#E6F1FB;border:0.5px solid #378ADD;color:#0C447C;"
-    +   "border-radius:8px;padding:7px 14px;margin-bottom:16px;font-size:11px}"
+    +   "border-radius:8px;padding:7px 14px;margin-bottom:16px;font-size:11px;"
+    +   "overflow-wrap:break-word}"
     + ".gd-inline-note{font-size:10.5px;color:#92400e;background:#FFFBEB;"
     +   "border:0.5px solid #FCD9A0;border-radius:6px;padding:6px 10px;margin-bottom:10px}"
 
+    // ── Section heading ──────────────────────────────────────────
     + ".gd-sh{display:flex;align-items:center;gap:8px;margin:24px 0 10px}"
     + ".gd-sl{font-size:10px;font-weight:500;text-transform:uppercase;letter-spacing:.08em;"
-    +   "color:#94a3b8;white-space:nowrap}"
-    + ".gd-sline{flex:1;height:0.5px;background:#e2e8f0}"
+    +   "color:#94a3b8;min-width:0;line-height:1.7}"
+    + ".gd-sline{flex:1 1 16px;min-width:16px;height:0.5px;background:#e2e8f0}"
     + ".gd-ptag{display:inline-block;background:#EAF3DE;color:#27500A;"
     +   "border:0.5px solid #639922;border-radius:4px;padding:1px 7px;font-size:9px;"
-    +   "font-weight:600;letter-spacing:.05em;margin-left:4px}"
+    +   "font-weight:600;letter-spacing:.05em;margin-left:4px;white-space:nowrap;line-height:1.5}"
     + ".gd-subhd{font-size:10px;font-weight:500;text-transform:uppercase;"
     +   "letter-spacing:.06em;color:#94a3b8;margin:16px 0 6px;padding-top:12px;"
     +   "border-top:0.5px solid #e2e8f0}"
 
-    + ".gd-g4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;"
+    // ── Grids: fewest columns first, more as the page gets wider ──
+    + ".gd-g4{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;"
     +   "margin-bottom:10px;position:relative}"
-    + ".gd-g3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}"
-    + ".gd-g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-bottom:12px}"
+    + ".gd-g3{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}"
+    + ".gd-g2{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;margin-bottom:12px}"
+    + ".gd-g2>*,.gd-g3>*,.gd-g4>*{min-width:0}"
+    + ".gd-g2>.gd-card{margin-bottom:0}"
 
+    // ── KPI tile ─────────────────────────────────────────────────
     + ".gd-kpi{background:#fff;border:0.5px solid #e2e8f0;border-radius:12px;"
     +   "padding:15px 16px;position:relative;cursor:pointer;"
+    +   "display:flex;flex-direction:column;"
     +   "transition:transform .18s,box-shadow .18s,border-color .2s}"
     + ".gd-kpi::before{content:'';position:absolute;top:0;left:0;right:0;height:3px;"
     +   "background:var(--gd-a,#378ADD);border-radius:12px 12px 0 0}"
-    + ".gd-kpi:hover{transform:translateY(-3px);box-shadow:0 8px 22px rgba(0,0,0,.10);"
-    +   "border-color:#cbd5e1}"
     + ".gd-kpi:focus-visible{outline:2px solid var(--gd-a,#378ADD);outline-offset:2px}"
-    + ".gd-kpi:hover{z-index:300}"
     + ".gd-nolink{cursor:default}"
-    + ".gd-nolink:hover{transform:translateY(-3px)}"
     + ".gd-sel.gd-date input{border:none;background:transparent;font-size:12px;"
     +   "font-weight:500;color:#111;outline:none;font-family:inherit;"
-    +   "padding:0;max-width:132px}"
-    + ".gd-kl{font-size:11px;font-weight:500;color:#64748b;margin-bottom:4px}"
-    + ".gd-kv{font-size:25px;font-weight:500;line-height:1;margin-bottom:5px;"
-    +   "font-variant-numeric:tabular-nums}"
-    + ".gd-knote{font-size:9.5px;color:#94a3b8;margin-bottom:8px;min-height:12px}"
+    +   "padding:0;margin:0;min-width:0;max-width:132px;min-height:24px}"
+    + ".gd-kl{font-size:11px;font-weight:500;color:#64748b;margin-bottom:4px;"
+    +   "overflow-wrap:break-word}"
+    // One line, never cut: _gd_fit_numbers() shrinks a value that is too long
+    + ".gd-kv{font-size:25px;font-weight:500;line-height:1.1;margin-bottom:5px;"
+    +   "white-space:nowrap;font-variant-numeric:tabular-nums}"
+    + ".gd-knote{font-size:9.5px;color:#94a3b8;margin-bottom:8px;min-height:12px;"
+    +   "overflow-wrap:break-word;line-height:1.45}"
     + ".gd-bar{height:3px;border-radius:999px;background:#eef2f6;overflow:hidden}"
+    + ".gd-kpi>.gd-bar{margin-top:auto}"
     + ".gd-barf{height:100%;border-radius:999px;width:0;transition:width 1.1s ease}"
 
     + ".gd-pop{position:absolute;left:12px;right:12px;top:calc(100% - 6px);z-index:40;"
@@ -1367,29 +1507,35 @@ function _gd_styles() {
     +   "box-shadow:0 8px 26px rgba(0,0,0,.15);opacity:0;visibility:hidden;"
     +   "transform:translateY(-4px);transition:opacity .13s ease,transform .13s ease,"
     +   "visibility .13s;pointer-events:none}"
-    + ".gd-kpi:hover .gd-pop,.gd-kpi:focus-visible .gd-pop{opacity:1;visibility:visible;"
-    +   "transform:translateY(0)}"
-    + ".gd-pr{display:flex;justify-content:space-between;align-items:center;padding:4px 0;"
-    +   "font-size:11px}"
+    + ".gd-kpi:focus-visible .gd-pop{opacity:1;visibility:visible;transform:translateY(0)}"
+    + ".gd-pr{display:flex;justify-content:space-between;align-items:center;gap:10px;"
+    +   "padding:4px 0;font-size:11px}"
     + ".gd-pr + .gd-pr{border-top:0.5px solid #eef2f6}"
-    + ".gd-pl{color:#64748b}"
-    + ".gd-pv{font-weight:500;font-variant-numeric:tabular-nums;color:#111}"
+    + ".gd-pl{color:#64748b;min-width:0}"
+    + ".gd-pv{font-weight:500;font-variant-numeric:tabular-nums;color:#111;white-space:nowrap}"
 
+    // ── Card. A size container: its contents follow its own width ──
     + ".gd-card{background:#fff;border:0.5px solid #e2e8f0;border-radius:12px;"
-    +   "padding:16px 18px;margin-bottom:12px;transition:box-shadow .18s}"
-    + ".gd-card:hover{box-shadow:0 4px 14px rgba(0,0,0,.06)}"
+    +   "padding:16px 18px;margin-bottom:12px;"
+    +   "container-type:inline-size;container-name:gdc;transition:box-shadow .18s}"
     + ".gd-card-hd{display:flex;justify-content:space-between;align-items:center;"
     +   "flex-wrap:wrap;gap:8px;margin-bottom:12px}"
+    + ".gd-card-hd>div{min-width:0}"
     + ".gd-ct{font-size:13px;font-weight:500;color:#111;margin-bottom:2px}"
-    + ".gd-cs{font-size:11px;color:#94a3b8;margin-bottom:12px}"
+    + ".gd-cs{font-size:11px;color:#94a3b8;margin-bottom:12px;overflow-wrap:break-word}"
 
     + ".gd-seg-toggle{display:flex;background:#f1f5f9;border-radius:9px;padding:3px}"
-    + ".gd-tb{padding:5px 13px;border-radius:7px;border:none;background:transparent;"
+    + ".gd-tb{padding:6px 13px;border-radius:7px;border:none;background:transparent;"
     +   "font-size:11.5px;font-weight:500;color:#64748b;cursor:pointer}"
     + ".gd-tb.on{background:#378ADD;color:#fff}"
 
-    + ".gd-scroll{overflow-x:auto}"
-    + ".gd-mx{width:100%;border-collapse:collapse;font-size:11px;"
+    // ── Month-wise matrix: eleven columns of figures. It keeps its full
+    //    width and scrolls sideways inside its card; the Month column
+    //    stays in view while it does. ────────────────────────────────
+    + ".gd-scroll{overflow-x:auto;-webkit-overflow-scrolling:touch;"
+    +   "overscroll-behavior-x:contain}"
+    + ".gd-swipe{font-size:10.5px;color:#64748b;margin:0 0 8px}"
+    + ".gd-mx{width:100%;border-collapse:separate;border-spacing:0;font-size:11px;"
     +   "font-variant-numeric:tabular-nums;min-width:940px}"
     + ".gd-mx th{padding:6px 8px;font-size:9.5px;font-weight:500;color:#94a3b8;"
     +   "text-transform:uppercase;letter-spacing:.03em;text-align:right;"
@@ -1398,11 +1544,14 @@ function _gd_styles() {
     + ".gd-mx td{padding:5px 8px;text-align:right;border-bottom:0.5px solid #eef2f6;"
     +   "white-space:nowrap}"
     + ".gd-mx td.gd-l{text-align:left;color:#64748b}"
+    + ".gd-mx th.gd-l,.gd-mx td.gd-l{position:sticky;left:0;z-index:1;background:#fff;"
+    +   "box-shadow:1px 0 0 #eef2f6}"
     + ".gd-r{cursor:pointer;transition:background .12s}"
-    + ".gd-mx tr.gd-r:hover td{background:#f8fafc}"
     + ".gd-blk td{padding:6px 9px;font-weight:500;font-size:11px;text-align:left;"
     +   "border-bottom:none}"
+    + ".gd-blk-l{position:sticky;left:9px;display:inline-block}"
     + ".gd-sub td{font-weight:500;background:#EAF3DE;color:#27500A}"
+    + ".gd-mx .gd-sub td.gd-l{background:#EAF3DE;color:#27500A}"
     + ".gd-z{color:#cbd5e1}"
     + ".gd-up{color:#27500A;font-weight:500}"
     + ".gd-dn{color:#791F1F;font-weight:500}"
@@ -1411,72 +1560,120 @@ function _gd_styles() {
 
     + ".gd-stc{background:#f8fafc;border-radius:10px;padding:12px 14px;"
     +   "transition:transform .15s}"
-    + ".gd-stc:hover{transform:translateY(-2px)}"
     + ".gd-stl{font-size:10px;font-weight:500;text-transform:uppercase;"
     +   "letter-spacing:.05em;color:#94a3b8;margin-bottom:5px}"
-    + ".gd-stv{font-size:20px;font-weight:500;margin-bottom:2px;"
+    + ".gd-stv{font-size:20px;font-weight:500;margin-bottom:2px;white-space:nowrap;"
     +   "font-variant-numeric:tabular-nums}"
-    + ".gd-sts{font-size:10px;color:#94a3b8}"
+    + ".gd-sts{font-size:10px;color:#94a3b8;overflow-wrap:break-word}"
 
+    // ── Month bars ───────────────────────────────────────────────
     + ".gd-mbar{display:flex;align-items:center;gap:8px;margin-bottom:7px;position:relative}"
     + ".gd-tip{position:absolute;left:56px;bottom:calc(100% + 5px);z-index:120;"
     +   "background:#1f2937;color:#fff;border-radius:8px;padding:8px 11px;"
-    +   "font-size:10.5px;white-space:nowrap;opacity:0;visibility:hidden;"
+    +   "font-size:10.5px;min-width:170px;max-width:calc(100% - 56px);"
+    +   "opacity:0;visibility:hidden;"
     +   "transform:translateY(3px);pointer-events:none;"
     +   "box-shadow:0 6px 20px rgba(0,0,0,.24);"
     +   "transition:opacity .13s ease,transform .13s ease,visibility .13s}"
     + ".gd-mbar:hover .gd-tip{opacity:1;visibility:visible;transform:translateY(0)}"
-    + ".gd-mbar:hover .gd-mfill{filter:brightness(1.08)}"
     + ".gd-tip-r{display:flex;justify-content:space-between;gap:16px;padding:2px 0}"
     + ".gd-tip-r span{color:#cbd5e1}"
-    + ".gd-tip-r b{font-weight:600;font-variant-numeric:tabular-nums}"
-    + ".gd-mbar b{font-size:10px;color:#94a3b8;width:56px;font-weight:400;"
+    + ".gd-tip-r b{font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}"
+    + ".gd-mbar>b{font-size:10px;color:#94a3b8;width:56px;flex-shrink:0;font-weight:400;"
     +   "overflow:hidden;text-overflow:ellipsis;white-space:nowrap}"
-    + ".gd-mtrack{flex:1;height:14px;border-radius:4px;background:#f1f5f9;"
+    + ".gd-mtrack{flex:1;min-width:0;height:14px;border-radius:4px;background:#f1f5f9;"
     +   "display:flex;overflow:hidden}"
     + ".gd-mfill{height:100%;width:0;transition:width 1s ease}"
-    + ".gd-mval{font-size:10px;color:#64748b;width:84px;text-align:right;"
-    +   "font-variant-numeric:tabular-nums}"
-    + ".gd-legend{display:flex;gap:14px;flex-wrap:wrap;margin-top:10px}"
+    + ".gd-mval{font-size:10px;color:#64748b;width:76px;flex-shrink:0;text-align:right;"
+    +   "white-space:nowrap;font-variant-numeric:tabular-nums}"
+    + ".gd-legend{display:flex;gap:6px 14px;flex-wrap:wrap;margin-top:10px}"
     + ".gd-legend span{display:flex;align-items:center;gap:5px;font-size:10px;color:#64748b}"
     + ".gd-dot{width:9px;height:9px;border-radius:2px;flex-shrink:0}"
-    + ".gd-leg{display:flex;justify-content:space-between;align-items:center;"
-    +   "margin-bottom:6px;font-size:11px}"
-    + ".gd-leg-l{display:flex;align-items:center;gap:7px;color:#64748b}"
-    + ".gd-leg b{font-weight:500;color:#111}"
 
-    + ".gd-ex{display:flex;align-items:center;gap:11px;padding:9px 11px;"
+    // ── Doughnut + legend. The legend keeps a readable width; when the
+    //    card cannot give it that, it moves under the doughnut. ──────
+    + ".gd-donut{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:14px 20px}"
+    + ".gd-donut-chart{width:140px;height:140px;flex:0 0 140px;position:relative}"
+    + ".gd-donut-legend{flex:1 1 170px;min-width:min(100%,170px)}"
+    + ".gd-leg{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;"
+    +   "margin-bottom:6px;font-size:11px}"
+    + ".gd-leg-l{display:flex;align-items:flex-start;gap:7px;color:#64748b;min-width:0;"
+    +   "overflow-wrap:break-word;line-height:1.35}"
+    + ".gd-leg-l .gd-dot{margin-top:3px}"
+    + ".gd-leg b{font-weight:500;color:#111;flex-shrink:0;font-variant-numeric:tabular-nums}"
+
+    // ── Things to check. Narrow card: the action sits under the text.
+    //    Wide card: one line (C_EX). ────────────────────────────────
+    + ".gd-ex{display:flex;align-items:center;gap:8px 11px;flex-wrap:wrap;padding:9px 11px;"
     +   "border-radius:8px;margin-bottom:7px;cursor:pointer;transition:transform .15s}"
-    + ".gd-ex:hover{transform:translateX(3px)}"
     + ".gd-exn{font-size:17px;font-weight:500;min-width:30px;text-align:center;"
     +   "font-variant-numeric:tabular-nums}"
-    + ".gd-ext{flex:1;min-width:0}"
-    + ".gd-exl{font-size:11.5px;font-weight:500;display:block}"
+    + ".gd-ext{flex:1 1 calc(100% - 45px);min-width:0}"
+    + ".gd-exl{font-size:11.5px;font-weight:500;display:block;overflow-wrap:break-word}"
     + ".gd-exd{font-size:10px;color:#94a3b8;margin-top:1px;display:block;"
-    +   "overflow:hidden;text-overflow:ellipsis}"
+    +   "overflow-wrap:break-word}"
     + ".gd-fix{font-size:10px;font-weight:500;background:#fff;border-radius:6px;"
-    +   "padding:3px 9px;white-space:nowrap}"
+    +   "padding:3px 9px;white-space:nowrap;margin-left:41px}"
 
-    + ".gd-feed{display:grid;grid-template-columns:1.2fr 1.4fr .8fr .8fr 1.1fr .9fr .9fr;"
-    +   "gap:8px;padding:7px 0;border-bottom:0.5px solid #eef2f6;align-items:center;"
-    +   "font-size:11.5px}"
+    // ── Recent invoices and recent notes. Narrow card: three short
+    //    lines per document. Wide card: the table (C_TABLE). ─────────
+    + ".gd-feed,.gd-nfeed{padding:9px 0;border-bottom:0.5px solid #eef2f6;font-size:11.5px}"
+    + ".gd-fhd,.gd-nhd{display:none}"
     + ".gd-fhd span,.gd-nhd span{font-size:9.5px;color:#94a3b8;text-transform:uppercase;"
     +   "letter-spacing:.04em}"
-    + ".gd-nfeed{display:grid;grid-template-columns:1.2fr 1.2fr 1.3fr .8fr .9fr .9fr;"
-    +   "gap:8px;padding:7px 0;border-bottom:0.5px solid #eef2f6;align-items:center;"
-    +   "font-size:11.5px}"
+    + ".gd-fl{display:flex;align-items:center;gap:12px}"
+    + ".gd-fl+.gd-fl{margin-top:3px}"
+    + ".gd-fl-meta{gap:0 6px;flex-wrap:wrap}"
+    + ".gd-fl-meta span+span::before{content:'\\00b7';margin-right:6px;color:#cbd5e1}"
+    + ".gd-f-inv{grid-area:inv;flex:1 1 auto;min-width:0}"
+    + ".gd-f-cust{grid-area:cust;flex:1 1 auto;min-width:0;overflow:hidden;"
+    +   "text-overflow:ellipsis;white-space:nowrap}"
+    + ".gd-f-date{grid-area:date}"
+    + ".gd-f-hsn{grid-area:hsn}"
+    + ".gd-f-seg{grid-area:seg}"
+    + ".gd-f-amt{grid-area:amt;flex-shrink:0;white-space:nowrap;text-align:right;"
+    +   "font-variant-numeric:tabular-nums}"
+    + ".gd-f-st{grid-area:st;flex-shrink:0;text-align:right}"
     + ".gd-link{color:#0C447C;font-weight:500;overflow:hidden;text-overflow:ellipsis;"
     +   "white-space:nowrap}"
     + ".gd-muted{color:#94a3b8;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}"
     + ".gd-mo-hd{font-size:10px;font-weight:500;color:#94a3b8;text-transform:uppercase;"
     +   "letter-spacing:.06em;padding:11px 0 3px}"
     + ".gd-bdg{font-size:9.5px;font-weight:500;padding:1px 8px;border-radius:999px;"
-    +   "display:inline-block}"
+    +   "display:inline-block;white-space:nowrap}"
     + ".gd-bdg-g{background:#EAF3DE;color:#27500A}"
     + ".gd-bdg-a{background:#FAEEDA;color:#633806}"
     + ".gd-bdg-r{background:#FCEBEB;color:#791F1F}"
     + ".gd-bdg-p{background:#EEEDFE;color:#3C3489}"
     + ".gd-bdg-s{background:#F1EFE8;color:#444441}"
+
+    // ── Wider page: more columns ─────────────────────────────────
+    + "@container gd (min-width:300px){" + W_KPI_2 + "}"
+    + "@container gd (min-width:760px){" + W_KPI_4 + W_PAIRS + "}"
+    // ── Wider card: the one-line / table forms ───────────────────
+    + "@container gdc (min-width:460px){" + C_G3 + "}"
+    + "@container gdc (min-width:480px){" + C_EX + "}"
+    + "@container gdc (min-width:720px){" + C_TABLE + "}"
+    + "@container gdc (min-width:940px){" + C_NOHINT + "}"
+    // ── Browsers without container queries: same rules by screen width ──
+    + "@supports not (container-type:inline-size){"
+    +   "@media (min-width:400px){" + W_KPI_2 + "}"
+    +   "@media (min-width:768px){" + C_G3 + C_EX + "}"
+    +   "@media (min-width:992px){" + W_KPI_4 + W_PAIRS + C_TABLE + "}"
+    +   "@media (min-width:1200px){" + C_NOHINT + "}"
+    + "}"
+
+    // ── Hover effects only where there is a real pointer ─────────
+    + "@media (hover:hover){"
+    +   ".gd-kpi:hover{transform:translateY(-3px);box-shadow:0 8px 22px rgba(0,0,0,.10);"
+    +     "border-color:#cbd5e1;z-index:300}"
+    +   ".gd-kpi:hover .gd-pop{opacity:1;visibility:visible;transform:translateY(0)}"
+    +   ".gd-card:hover{box-shadow:0 4px 14px rgba(0,0,0,.06)}"
+    +   ".gd-stc:hover{transform:translateY(-2px)}"
+    +   ".gd-ex:hover{transform:translateX(3px)}"
+    +   ".gd-mx tr.gd-r:hover td{background:#f8fafc}"
+    +   ".gd-mbar:hover .gd-mfill{filter:brightness(1.08)}"
+    + "}"
 
     + "@keyframes _gdIn{from{opacity:0;transform:translateY(9px)}"
     +   "to{opacity:1;transform:translateY(0)}}"
@@ -1486,11 +1683,6 @@ function _gd_styles() {
     + ".gd-g4 .gd-kpi:nth-child(3){animation-delay:.11s}"
     + ".gd-g4 .gd-kpi:nth-child(4){animation-delay:.15s}"
     + ".gd-card{animation:_gdIn .38s .2s ease both}"
-
-    + "@media (max-width:1180px){.gd-g4{grid-template-columns:repeat(2,minmax(0,1fr))}"
-    +   ".gd-g2,.gd-g3{grid-template-columns:1fr}}"
-    + "@media (max-width:640px){.gd-g4{grid-template-columns:1fr}"
-    +   ".gd-feed,.gd-nfeed{grid-template-columns:1fr 1fr;row-gap:2px}}"
     + "@media (prefers-reduced-motion:reduce){.gd-kpi,.gd-card{animation:none}"
     +   ".gd-barf,.gd-mfill{transition:none}"
     +   ".gd-kpi:hover,.gd-stc:hover,.gd-ex:hover{transform:none}}";
