@@ -68,8 +68,7 @@
    "fieldname": "rate",
    "fieldtype": "Currency",
    "label": "Rate",
-   "options": "currency",
-   "non_negative": 1
+   "options": "currency"
   },
   {
    "fieldname": "amount",
@@ -77,8 +76,7 @@
    "label": "Amount",
    "options": "currency",
    "in_list_view": 1,
-   "columns": 2,
-   "non_negative": 1
+   "columns": 2
   },
   {
    "fieldname": "medicine_detail",
@@ -105,7 +103,7 @@
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-12-13 10:00:00.000000",
+ "modified": "2026-12-16 18:45:00.000000",
  "modified_by": "Administrator",
  "module": "Taal Inventory",
  "name": "Pharmacy Entry Item",

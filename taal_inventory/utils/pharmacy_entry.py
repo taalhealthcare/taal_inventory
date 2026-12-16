@@ -496,6 +496,10 @@ def validate_entry(doc):
         if flt(row.qty) <= 0:
             frappe.throw(_("Row {0}: quantity must be more than 0.").format(row.idx),
                          title=_("Medicines"))
+        # Imported history may hold returns (negative amounts); new entries may not.
+        if flt(row.rate) < 0 or flt(row.amount) < 0:
+            frappe.throw(_("Row {0}: rate and amount cannot be negative.").format(row.idx),
+                         title=_("Medicines"))
         if not flt(row.amount) and flt(row.rate):
             row.amount = flt(flt(row.qty) * flt(row.rate), 2)
 
