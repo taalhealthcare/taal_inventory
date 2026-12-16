@@ -8,7 +8,7 @@ View "Medicines": one row per medicine line.
 
 import frappe
 from frappe import _
-from frappe.utils import flt, getdate
+from frappe.utils import getdate
 
 
 def execute(filters=None):
@@ -24,9 +24,10 @@ def execute(filters=None):
     else:
         columns, rows = _entry_view(conditions, values)
 
-    summary = _summary(conditions, values)
-    chart = _chart(conditions, values)
-    return columns, rows, None, chart, summary
+    # The KPI panel, charts and Quick Analytics are drawn by the report's
+    # JavaScript (same design as "TAAL+ Sales and GST Summary"), so Frappe's
+    # own summary strip and chart are not returned; they would repeat them.
+    return columns, rows
 
 
 def _conditions(f):
@@ -121,63 +122,17 @@ def _medicine_view(cond, values):
         """
         SELECT e.entry_date, e.name, e.patient_name, e.mobile_no, e.delivery_type,
                i.medicine, i.medicine_name, i.medicine_detail, i.qty, i.uom, i.days_left,
-               i.rate, i.amount, e.payment_mode, e.referring_doctor, e.company
+               i.rate, i.amount, e.payment_mode, e.referring_doctor, e.company,
+               /* not shown as columns: used by the KPI panel and Quick Analytics,
+                  which count each entry once in this one-row-per-medicine view */
+               e.grand_total AS entry_grand_total, e.amount_paid AS entry_paid,
+               e.balance_amount AS entry_balance,
+               IF(e.free_shipping = 1, 0, IFNULL(e.shipping_charge, 0)) AS entry_shipping,
+               e.collected_by, e.courier_status,
+               IF(e.courier_partner = 'Other', IFNULL(e.courier_partner_other, 'Other'), e.courier_partner) AS courier_partner
         FROM `tabPharmacy Entry` e
         JOIN `tabPharmacy Entry Item` i ON i.parent = e.name AND i.parenttype = 'Pharmacy Entry'
         WHERE {cond}
         ORDER BY e.entry_date DESC, e.creation DESC, i.idx ASC
         """.format(cond=cond), values, as_dict=True)
     return columns, rows
-
-
-def _summary(cond, values):
-    s = frappe.db.sql(
-        """
-        SELECT COUNT(*) AS entries,
-               SUM(e.delivery_type = 'Walk-In') AS walkins,
-               SUM(e.delivery_type = 'Courier') AS couriers,
-               SUM(e.grand_total) AS total,
-               SUM(e.balance_amount) AS balance,
-               COUNT(DISTINCT IFNULL(NULLIF(e.mobile_no, ''), e.patient_name)) AS patients
-        FROM `tabPharmacy Entry` e WHERE {cond}
-        """.format(cond=cond), values, as_dict=True)[0]
-    return [
-        {"label": _("Entries"), "value": int(s.entries or 0), "datatype": "Int", "indicator": "Blue"},
-        {"label": _("Walk-Ins"), "value": int(s.walkins or 0), "datatype": "Int", "indicator": "Green"},
-        {"label": _("Couriers"), "value": int(s.couriers or 0), "datatype": "Int", "indicator": "Orange"},
-        {"label": _("Patients"), "value": int(s.patients or 0), "datatype": "Int", "indicator": "Blue"},
-        {"label": _("Total Sales"), "value": flt(s.total), "datatype": "Currency", "currency": "INR", "indicator": "Green"},
-        {"label": _("Balance to Collect"), "value": flt(s.balance), "datatype": "Currency", "currency": "INR",
-         "indicator": "Red" if flt(s.balance) else "Green"},
-    ]
-
-
-def _chart(cond, values):
-    rows = frappe.db.sql(
-        """
-        SELECT {bucket} AS b,
-               SUM(IF(e.delivery_type = 'Walk-In', e.grand_total, 0)) AS walkin,
-               SUM(IF(e.delivery_type = 'Courier', e.grand_total, 0)) AS courier
-        FROM `tabPharmacy Entry` e WHERE {cond}
-        GROUP BY b ORDER BY b
-        """.format(
-            cond=cond,
-            bucket=("DATE_FORMAT(e.entry_date, '%%Y-%%m')"
-                    if (getdate(values["to_date"]) - getdate(values["from_date"])).days > 62
-                    else "e.entry_date")),
-        values, as_dict=True)
-    if not rows:
-        return None
-    return {
-        "data": {
-            "labels": [str(r.b) for r in rows],
-            "datasets": [
-                {"name": _("Walk-In"), "values": [flt(r.walkin) for r in rows]},
-                {"name": _("Courier"), "values": [flt(r.courier) for r in rows]},
-            ],
-        },
-        "type": "bar",
-        "barOptions": {"stacked": 1},
-        "colors": ["#2E7D32", "#EF6C00"],
-        "fieldtype": "Currency",
-    }
