@@ -38,7 +38,7 @@ def _kpis(v, where):
                IFNULL(SUM(e.balance_amount), 0) AS balance,
                SUM(e.collected_by = 'Proxy' AND e.delivery_type = 'Walk-In') AS proxy,
                COUNT(DISTINCT IFNULL(NULLIF(e.mobile_no, ''), e.patient_name)) AS patients,
-               IFNULL(SUM(e.medicine_count), 0) AS lines
+               IFNULL(SUM(e.medicine_count), 0) AS medicine_lines
         FROM `tabPharmacy Entry` e WHERE {w}
         """.format(w=where), v, as_dict=True)[0]
     entries = int(r.entries or 0)
@@ -131,7 +131,7 @@ def get_dashboard(from_date=None, to_date=None, company=None, include_imported=0
     pr = frappe.db.sql(
         """
         SELECT SUM(first_seen >= %(from_date)s) AS new_patients,
-               SUM(first_seen < %(from_date)s) AS returning
+               SUM(first_seen < %(from_date)s) AS returning_patients
         FROM (
             SELECT f.first_seen
             FROM (SELECT IFNULL(NULLIF(a.mobile_no, ''), a.patient_name) AS pkey,
@@ -141,7 +141,7 @@ def get_dashboard(from_date=None, to_date=None, company=None, include_imported=0
                   FROM `tabPharmacy Entry` e WHERE {w}) p ON p.pkey = f.pkey
         ) t
         """.format(w=where), v, as_dict=True)[0]
-    out["patients"] = {"new": int(pr.new_patients or 0), "returning": int(pr.returning or 0)}
+    out["patients"] = {"new": int(pr.new_patients or 0), "returning": int(pr.returning_patients or 0)}
 
     out["pending_parcels"] = frappe.db.sql(
         """
