@@ -30,7 +30,25 @@ before_job     = ["taal_inventory.utils.wc_status_patch.apply"]
 # then grants its read access and seeds the Patient Source and Referring
 # Doctor lists. Both are safe to run on every migrate.
 before_migrate = ["taal_inventory.utils.pharmacy_entry_setup.before_migrate"]
-after_migrate  = ["taal_inventory.utils.pharmacy_entry_setup.after_migrate"]
+after_migrate  = [
+    "taal_inventory.utils.pharmacy_entry_setup.after_migrate",
+    # Keeps "TAAL Desk" the default workspace after every Frappe Cloud update
+    "taal_inventory.utils.taal_desk_default.after_migrate",
+]
+after_install  = ["taal_inventory.utils.taal_desk_default.after_install"]
+
+# "TAAL+ Desk" tile on the apps screen / app switcher. It is the site's
+# default app (set by taal_desk_default), so the logo and the switcher
+# open TAAL Desk instead of ERPNext's /app/home.
+add_to_apps_screen = [
+    {
+        "name": "taal_inventory",
+        "logo": "/assets/taal_inventory/images/taal-desk-logo.svg",
+        "title": "TAAL+ Desk",
+        "route": "/app/taal-desk",
+        "has_permission": "taal_inventory.utils.taal_desk_default.has_app_permission",
+    }
+]
 
 doctype_js = {
     "Stock Receipt":  "public/js/stock_receipt.js",
@@ -125,3 +143,6 @@ doc_events = {
         ],
     },
 }
+
+# New desk users get "TAAL Desk" as their default workspace
+doc_events.setdefault("User", {})["validate"] = "taal_inventory.utils.taal_desk_default.set_default_workspace"
