@@ -263,125 +263,6 @@ def _get_place_of_supply(city):
 
 
 # ──────────────────────────────────────────────────────────────────
-#  INTERAKT BOOKING → SALES INVOICE
-# ──────────────────────────────────────────────────────────────────
-
-@frappe.whitelist()
-def create_si_from_interakt_booking(booking_name):
-    """Creates a Sales Invoice (Draft) from an Interakt Booking record."""
-
-    booking = frappe.get_doc("Interakt Booking", booking_name)
-
-    if booking.payment_status != "Paid":
-        frappe.throw("Cannot create Sales Invoice — payment not yet received.")
-
-    if booking.get("custom_sales_invoice"):
-        frappe.throw(
-            "Sales Invoice {} already exists for this booking. "
-            "Use the 'View Sales Invoice' button.".format(
-                booking.custom_sales_invoice
-            )
-        )
-
-    patient_name = booking.get("patient_name") or booking.get("patient") or ""
-    mobile       = booking.get("whatsapp_number") or ""
-    city         = booking.get("city_location") or ""
-
-    # Step 1 — Customer
-    customer = _get_or_create_customer(patient_name, mobile)
-
-    # Step 2 — Contact (with mobile)
-    _get_or_create_contact(
-        customer_name  = customer,
-        patient_name   = patient_name,
-        mobile_number  = mobile,
-        email          = None,
-    )
-
-    # Step 3 — Address (with city → state for GST)
-    _get_or_create_address(customer_name=customer, city=city)
-
-    # Step 4 — Item
-    item_code = _resolve_consultation_item(
-        booking.get("speciality") or booking.get("selected_service")
-    )
-
-    # Step 5 — Build Sales Invoice
-    si = frappe.new_doc("Sales Invoice")
-    si.customer     = customer
-    si.posting_date = nowdate()
-    si.due_date     = nowdate()
-    si.company      = frappe.db.get_default("company")
-    si.cost_center  = "Main - TPC"
-
-    # place_of_supply set directly so SS11 is satisfied even before
-    # the user links a billing address through the form
-    pos = _get_place_of_supply(city)
-    if pos:
-        si.place_of_supply = pos
-
-    si.custom_courier_charges_required = "No"
-    si.custom_online__offline          = "Online"
-
-    si.custom_interakt_booking = booking_name
-    if booking.get("patient_appointment"):
-        si.custom_patient_appointment = booking.patient_appointment
-    if booking.get("payment_id"):
-        si.custom_razorpay_payment_id = booking.payment_id
-
-    speciality_label = (
-        booking.get("speciality") or booking.get("selected_service") or ""
-    )
-    si.append("items", {
-        "item_code":  item_code,
-        "item_name":  "Doctor Consultation – {}".format(
-            speciality_label
-        ).strip(" –"),
-        "description": (
-            "Service: {}\n"
-            "Speciality: {}\n"
-            "Date: {} | Slot: {}\n"
-            "Appointment: {}\n"
-            "Google Meet: {}"
-        ).format(
-            booking.get("selected_service")    or "",
-            booking.get("speciality")          or "",
-            booking.get("preferred_date")      or "",
-            booking.get("preferred_time_slot") or "",
-            booking.get("patient_appointment") or "",
-            booking.get("google_meet_link")    or "",
-        ),
-        "qty":  1,
-        "rate": flt(booking.get("payment_amount_inr") or 0),
-        "uom":  "Nos",
-    })
-
-    si.flags.ignore_permissions = True
-    si.flags.ignore_mandatory   = True
-    si.insert()
-
-    # Remove zero rows auto-injected by server scripts during validate
-    frappe.db.sql(
-        "DELETE FROM `tabSales Taxes and Charges` WHERE parent = %s",
-        si.name
-    )
-    frappe.db.sql(
-        "DELETE FROM `tabCourier Charge Entry` WHERE parent = %s",
-        si.name
-    )
-
-    frappe.db.set_value(
-        "Interakt Booking", booking_name, "custom_sales_invoice", si.name
-    )
-    frappe.db.commit()
-
-    return {
-        "sales_invoice": si.name,
-        "message": "Sales Invoice {} created. Opening now.".format(si.name),
-    }
-
-
-# ──────────────────────────────────────────────────────────────────
 #  DOCTOR CONSULTATION → SALES INVOICE
 # ──────────────────────────────────────────────────────────────────
 
@@ -605,7 +486,7 @@ def _get_or_create_contact(customer_name, patient_name,
     except Exception as e:
         frappe.log_error(
             "Contact creation failed for {}: {}".format(customer_name, str(e)),
-            "Interakt Billing – Contact"
+            "Consultation Billing – Contact"
         )
         return None
 
@@ -668,7 +549,7 @@ def _get_or_create_address(customer_name, city=None):
     except Exception as e:
         frappe.log_error(
             "Address creation failed for {}: {}".format(customer_name, str(e)),
-            "Interakt Billing – Address"
+            "Consultation Billing – Address"
         )
         return None
 
