@@ -60,8 +60,19 @@ frappe.ui.form.on("Pharmacy Entry", {
 	customer(frm) {
 		// Runs when the pharmacist picks a patient by name. Values set by
 		// the form itself are skipped (set_value runs this asynchronously).
+		if (frm.doc.customer && frm.doc.new_patient_confirmed) frm.set_value("new_patient_confirmed", 0);
 		if (!frm.doc.customer || frm.doc.customer === frm._pe_customer_loaded) return;
 		pe_load_context(frm, { customer: frm.doc.customer });
+	},
+
+	patient_name(frm) {
+		// A NEW patient's name (nobody picked, the mobile matched nobody):
+		// offer the patients already in ERPNext with this name.
+		if (frm._pe_filling || frm.doc.is_imported || frm.doc.customer) return;
+		if (frm.doc.new_patient_confirmed && frm._pe_confirmed_name !== frm.doc.patient_name) {
+			frm.set_value("new_patient_confirmed", 0);
+		}
+		pe_check_name(frm);
 	},
 
 	repeat_last_visit(frm) {
@@ -188,10 +199,26 @@ function pe_lookup_mobile(frm, mobile) {
 				frappe.show_alert({ message: __("This does not look like a 10-digit mobile number."), indicator: "orange" }, 5);
 				return;
 			}
+			if (res.shared) {
+				// An agent's / staff number used for many patients: it identifies nobody.
+				frappe.show_alert({
+					message: __("{0} is used for many patients (an agent's or staff number). Pick the patient in 'Search Patient by Name'.", [mobile]),
+					indicator: "orange",
+				}, 8);
+				setTimeout(() => pe_focus(frm, frm.doc.customer ? last_focus_target(frm) : "customer"), 200);
+				return;
+			}
 			const matches = res.matches || [];
-			if (matches.length === 1) {
+			const picked = frm.doc.customer;
+			if (picked && (!matches.length || matches.some((m) => m.customer === picked))) {
+				// The patient was already picked by name: keep them. On save the
+				// mobile is added to their profile if they have none of their own.
+				frappe.show_alert({ message: __("Patient kept: {0}.", [frm.doc.patient_name || picked]), indicator: "green" }, 4);
+				return;
+			}
+			if (matches.length === 1 && !picked) {
 				pe_load_context(frm, { customer: matches[0].customer, mobile });
-			} else if (matches.length > 1) {
+			} else if (matches.length) {
 				pe_choose_patient(frm, matches, mobile);
 			} else {
 				pe_new_patient(frm, mobile, res.history);
@@ -230,6 +257,60 @@ function pe_choose_patient(frm, matches, mobile) {
 	d.fields_dict.list.$wrapper.find(".pe-new").on("click", () => {
 		d.hide();
 		pe_new_patient(frm, mobile, null);
+	});
+	d.show();
+}
+
+function pe_check_name(frm) {
+	const name = (frm.doc.patient_name || "").trim();
+	if (name.split(/\s+/).length < 2 || frm._pe_name_checked === name) return;
+	frm._pe_name_checked = name;
+	frappe.call({
+		method: PE_API + "lookup_by_name",
+		args: { patient_name: name, mobile: frm.doc.mobile_no || null, exclude: frm.is_new() ? null : frm.doc.name },
+		callback(r) {
+			const found = r.message || [];
+			if (!found.length || frm.doc.customer || (frm.doc.patient_name || "").trim() !== name) return;
+			pe_existing_by_name(frm, found, name);
+		},
+	});
+}
+
+function pe_existing_by_name(frm, found, name) {
+	const d = new frappe.ui.Dialog({
+		title: __("Already a patient?"),
+		fields: [{ fieldtype: "HTML", fieldname: "list" }],
+	});
+	const rows = found
+		.map((m, i) => {
+			const bits = [
+				m.has_own_mobile ? __("mobile ending {0}", [m.mobile_end]) : __("no mobile on file"),
+				m.city || "",
+				m.last_visit ? __("last visit") + " " + frappe.datetime.str_to_user(m.last_visit) : "",
+				m.last_bill ? __("last bill") + " " + frappe.datetime.str_to_user(m.last_bill) : "",
+			].filter(Boolean).join(" · ");
+			return `
+			<button class="btn btn-default btn-block text-left pe-pick" data-i="${i}" style="margin-bottom:8px;padding:10px 14px">
+				<b>${frappe.utils.escape_html(m.patient_name || "")}</b>
+				<span class="text-muted"> · ${frappe.utils.escape_html(bits)}</span>
+			</button>`;
+		})
+		.join("");
+	d.fields_dict.list.$wrapper.html(`
+		<p class="text-muted">${__("A patient named {0} is already in ERPNext. If this is the same person, click them: the mobile is saved to their profile and no second record is made.", [frappe.utils.escape_html(name)])}</p>
+		${rows}
+		<button class="btn btn-primary-light btn-block pe-new" style="padding:10px 14px">
+			${__("A different person (new patient)")}
+		</button>`);
+	d.fields_dict.list.$wrapper.find(".pe-pick").on("click", function () {
+		const m = found[cint($(this).attr("data-i"))];
+		d.hide();
+		pe_load_context(frm, { customer: m.customer, mobile: frm.doc.mobile_no || null });
+	});
+	d.fields_dict.list.$wrapper.find(".pe-new").on("click", () => {
+		d.hide();
+		frm._pe_confirmed_name = frm.doc.patient_name;
+		frm.set_value("new_patient_confirmed", 1);
 	});
 	d.show();
 }

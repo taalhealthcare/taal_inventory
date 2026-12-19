@@ -187,8 +187,15 @@ def lookup_by_mobile(mobile, exclude=None):
     """Called when the pharmacist finishes typing the mobile number."""
     _check_access()
     m10 = normalize_mobile(mobile)
-    out = {"mobile": m10, "valid": is_valid_mobile(m10), "matches": [], "history": None}
+    out = {"mobile": m10, "valid": is_valid_mobile(m10), "matches": [], "history": None, "shared": False}
     if not out["valid"]:
+        return out
+
+    from taal_inventory.utils.customer_identity import is_shared
+
+    if is_shared(m10):
+        # An agent's / staff number used for many patients: it identifies nobody.
+        out["shared"] = True
         return out
 
     for cust in _customers_by_mobile(m10):
@@ -250,6 +257,57 @@ def get_patient_context(customer=None, mobile=None, exclude=None):
                 a["name"] = None
                 ctx["address"] = a
     return ctx
+
+
+@frappe.whitelist()
+def lookup_by_name(patient_name, mobile=None, exclude=None):
+    """Called when a NEW patient's name is typed (the mobile matched nobody):
+    patients already in ERPNext with the same name, so the pharmacist can
+    pick the existing one instead of creating a copy."""
+    _check_access()
+    out = []
+    for c in _same_name_patients(patient_name):
+        addr = _address_dict(_primary_address(c["customer"]))
+        last = _last_entry(customer=c["customer"], exclude=exclude)
+        last_bill = frappe.db.get_value(
+            "Sales Invoice", {"customer": c["customer"], "docstatus": 1}, "posting_date",
+            order_by="posting_date desc")
+        out.append({
+            "customer": c["customer"],
+            "patient_name": c["patient_name"],
+            "has_own_mobile": bool(c["own_mobile"]),
+            "mobile_end": (c["own_mobile"] or "")[-4:],
+            "city": (addr or {}).get("city") or "",
+            "last_visit": str(last.entry_date) if last else "",
+            "last_bill": str(last_bill) if last_bill else "",
+        })
+    return out
+
+
+def _same_name_patients(patient_name):
+    """Enabled Customers whose name is the same person-name as the typed one:
+    case, dots, extra spaces, ' - 1' and PEP / PrEP / Gov / Dr words ignored.
+    Exact comparison only (no LIKE)."""
+    from taal_inventory.utils import customer_identity as ci
+
+    nk = ci.name_key(patient_name)
+    if len(nk.split()) < 2:
+        return []
+    names = set()
+    if frappe.get_meta("Customer").has_field(ci.NAME_KEY):
+        names.update(frappe.get_all("Customer", filters={ci.NAME_KEY: nk, "disabled": 0}, pluck="name"))
+    # Records not yet keyed: the typed name, and the same name without the category words
+    for typed in {(patient_name or "").strip(), ci.clean_person_name(patient_name)}:
+        if typed:
+            names.update(frappe.get_all("Customer", filters={"customer_name": typed, "disabled": 0}, pluck="name"))
+    out = []
+    for c in sorted(names):
+        cname = frappe.db.get_value("Customer", c, "customer_name")
+        if ci.name_key(cname) != nk:
+            continue
+        out.append({"customer": c, "patient_name": cname,
+                    "own_mobile": ci.own_mobile_key(_customer_mobile(c))})
+    return out
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -620,11 +678,10 @@ def before_save_entry(doc):
     if cint(doc.is_imported):
         return
 
-    if not doc.customer:
+    if not doc.customer or not frappe.db.exists("Customer", doc.customer):
         doc.customer = _find_or_create_customer(doc)
-    elif not frappe.db.exists("Customer", doc.customer):
-        doc.customer = _find_or_create_customer(doc)
-    else:
+    if doc.customer:
+        # A chosen or found patient with no own mobile on file gets this one.
         _ensure_mobile_on_customer(doc.customer, doc.patient_name, doc.mobile_no)
 
     if doc.delivery_type == "Courier" and doc.customer:
@@ -633,20 +690,55 @@ def before_save_entry(doc):
 
 
 def _find_or_create_customer(doc):
-    """Link to an existing Customer only when the mobile AND the name match;
-    otherwise create one. A failure never blocks saving the entry."""
-    target = normalize_name(doc.patient_name)
-    same = [c for c in _customers_by_mobile(doc.mobile_no)
-            if normalize_name(frappe.db.get_value("Customer", c, "customer_name")) == target]
-    if len(same) == 1:
-        return same[0]
-    if len(same) > 1:
-        # Several identical records: use the oldest one, do not create another.
-        return sorted(same, key=lambda c: frappe.db.get_value("Customer", c, "creation"))[0]
+    """The existing Customer of this person, else a new one.
+
+    1. same mobile AND the same name (case, dots, ' - 1' and PEP / PrEP / Gov
+       / Dr words ignored; no spelling guesses);
+    2. unless the pharmacist ticked 'New patient': exactly one patient with
+       this name and no own mobile on file -> that patient (the mobile is
+       added to their profile); several, or one with another mobile -> the
+       save stops and asks the pharmacist to choose;
+    3. otherwise a new Customer. A failure here never blocks the entry."""
+    from taal_inventory.utils.customer_identity import find_customer
+
+    found = find_customer(doc.patient_name, doc.mobile_no)
+    if found:
+        return found
+
+    if not cint(doc.get("new_patient_confirmed")):
+        same = _same_name_patients(doc.patient_name)
+        if len(same) == 1 and not same[0]["own_mobile"]:
+            # The patient exists but had no mobile on file (for example a
+            # record made by the Tally import): use it, do not make "Name - 1".
+            frappe.msgprint(
+                _("Linked to the existing patient {0}; the mobile {1} is saved to their profile.").format(
+                    frappe.utils.get_link_to_form("Customer", same[0]["customer"]), doc.mobile_no),
+                indicator="green", alert=True)
+            return same[0]["customer"]
+        if same:
+            frappe.throw(
+                _("{0} is already a patient: {1}.<br><br>"
+                  "• Same person? Choose them in <b>Search Patient by Name</b> and save again.<br>"
+                  "• A different person with the same name? Tick <b>New patient (not one of the "
+                  "existing ones)</b> and save again.").format(
+                    frappe.bold(doc.patient_name),
+                    ", ".join(frappe.utils.get_link_to_form("Customer", c["customer"]) for c in same)),
+                title=_("Patient Already Exists"))
 
     frappe.db.savepoint("pharmacy_entry_customer")
     try:
-        return _create_customer(doc.patient_name, doc.mobile_no)
+        others = _customers_by_mobile(doc.mobile_no)
+        cust = _create_customer(doc.patient_name, doc.mobile_no, shares_with=others[0] if others else None)
+        if others:
+            frappe.msgprint(
+                _("Saved as a new patient. The number {0} is also used by {1}. "
+                  "If this is the same person, open the entry, choose them in "
+                  "'Search Patient by Name' and save again.").format(
+                    doc.mobile_no, ", ".join(
+                        frappe.utils.get_link_to_form("Customer", c) for c in others[:3])),
+                title=_("Number Already Used"), indicator="orange",
+            )
+        return cust
     except Exception as e:
         frappe.db.rollback(save_point="pharmacy_entry_customer")
         _clear_last_message()
@@ -675,16 +767,24 @@ def _clear_last_message():
         frappe.clear_last_message()
 
 
-def _create_customer(patient_name, mobile):
+def _create_customer(patient_name, mobile, shares_with=None):
+    from taal_inventory.utils import customer_identity as ci
+
     cust = frappe.get_doc({
         "doctype": "Customer",
-        "customer_name": patient_name,
+        # 'Asha Example PEP' is stored as 'Asha Example': the category stays on
+        # the entry, not in the patient's name (it prints on bills and labels).
+        "customer_name": ci.clean_person_name(patient_name),
         "customer_type": "Individual",
         "customer_group": _selling_default("customer_group", "Individual", "All Customer Groups"),
         "territory": _selling_default("territory", "India", "All Territories"),
         "gst_category": "Unregistered",
         "custom_customer_source": "Direct ERP",
     })
+    if shares_with and cust.meta.has_field(ci.SHARES):
+        cust.set(ci.SHARES, 1)
+        cust.set(ci.SHARES_WITH, shares_with)
+    cust.flags.identity_soft = True
     cust.insert(ignore_permissions=True)
     _create_contact(cust.name, patient_name, mobile)
     return cust.name
@@ -703,12 +803,21 @@ def _create_contact(customer, patient_name, mobile):
         "customer_primary_contact": contact.name,
         "mobile_no": mobile,
     }, update_modified=False)
+    from taal_inventory.utils.customer_identity import refresh_keys
+
+    refresh_keys(customer)
     return contact.name
 
 
 def _ensure_mobile_on_customer(customer, patient_name, mobile):
-    """A chosen customer with no mobile on file gets this one."""
-    if not is_valid_mobile(mobile) or _customer_mobile(customer):
+    """A chosen customer with no own mobile on file gets this one. A number
+    listed in Shared Contact Detail (an agent's or staff number) is not the
+    patient's own, so it is replaced as the primary contact."""
+    from taal_inventory.utils.customer_identity import is_shared, own_mobile_key
+
+    if not is_valid_mobile(mobile) or is_shared(normalize_mobile(mobile)):
+        return
+    if own_mobile_key(_customer_mobile(customer)):
         return
     frappe.db.savepoint("pharmacy_entry_contact")
     try:

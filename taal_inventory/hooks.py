@@ -23,8 +23,13 @@ fixtures = [
 before_request = [
     "taal_inventory.utils.wc_status_patch.apply",
     "taal_inventory.utils.erpnext_patches.apply",
+    # WooCommerce orders reuse the existing Customer (mobile/e-mail + name)
+    "taal_inventory.utils.wc_customer_patch.apply",
 ]
-before_job     = ["taal_inventory.utils.wc_status_patch.apply"]
+before_job     = [
+    "taal_inventory.utils.wc_status_patch.apply",
+    "taal_inventory.utils.wc_customer_patch.apply",
+]
 
 # Pharmacy Entry: creates the "Pharmacist" role before the DocTypes sync,
 # then grants its read access and seeds the Patient Source and Referring
@@ -34,6 +39,8 @@ after_migrate  = [
     "taal_inventory.utils.pharmacy_entry_setup.after_migrate",
     # Keeps "TAAL Desk" the default workspace after every Frappe Cloud update
     "taal_inventory.utils.taal_desk_default.after_migrate",
+    # Duplicate-control fields on Customer (see utils/customer_identity.py)
+    "taal_inventory.utils.customer_identity.after_migrate",
 ]
 after_install  = ["taal_inventory.utils.taal_desk_default.after_install"]
 
@@ -54,6 +61,7 @@ doctype_js = {
     "Stock Receipt":  "public/js/stock_receipt.js",
     "Sales Invoice":  "public/js/sales_invoice.js",
     "Pharmacy Item":  "public/js/pharmacy_item.js",
+    "Customer":       "public/js/customer_identity.js",
 }
 
 scheduler_events = {
@@ -143,6 +151,11 @@ doc_events = {
         ],
     },
 }
+
+# One person, one Customer (utils/customer_identity.py)
+doc_events.setdefault("Customer", {})["validate"] = "taal_inventory.utils.customer_identity.customer_validate"
+doc_events["Customer"]["before_insert"] = "taal_inventory.utils.customer_identity.customer_before_insert"
+doc_events.setdefault("Patient", {})["before_validate"] = "taal_inventory.utils.customer_identity.patient_before_validate"
 
 # New desk users get "TAAL Desk" as their default workspace
 doc_events.setdefault("User", {})["validate"] = "taal_inventory.utils.taal_desk_default.set_default_workspace"
