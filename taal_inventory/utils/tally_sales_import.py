@@ -351,6 +351,9 @@ def resolve_customer(name, cmap, cindex, created):
     action = row["Action"].lower()
     if action == "link":
         target = row["ERPNext Customer"]
+        if target and not frappe.db.exists("Customer", target) and frappe.db.table_exists("Customer Merge Log"):
+            # merged into another record by customer_merge: follow it
+            target = frappe.db.get_value("Customer Merge Log", {"old_customer": target}, "survivor") or target
         if not target or not frappe.db.exists("Customer", target):
             return None, "Customer '" + str(target) + "' (for '" + name + "') does not exist", False
         if cint(frappe.db.get_value("Customer", target, "disabled")):

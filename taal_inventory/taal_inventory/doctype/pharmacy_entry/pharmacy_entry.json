@@ -9,6 +9,7 @@
   "mobile_no",
   "patient_name",
   "customer",
+  "new_patient_confirmed",
   "last_visit_html",
   "repeat_last_visit",
   "column_break_patient",
@@ -110,6 +111,15 @@
    "options": "Customer",
    "in_standard_filter": 1,
    "description": "Or search an existing patient by name here."
+  },
+  {
+   "default": "0",
+   "depends_on": "eval:!doc.customer && doc.patient_name && !doc.is_imported",
+   "description": "Tick only when a patient with this name already exists and this is a different person.",
+   "fieldname": "new_patient_confirmed",
+   "fieldtype": "Check",
+   "label": "New patient (not one of the existing ones)",
+   "no_copy": 1
   },
   {
    "fieldname": "last_visit_html",
@@ -541,7 +551,7 @@
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-12-13 10:00:00.000000",
+ "modified": "2026-12-18 19:30:00.000000",
  "modified_by": "Administrator",
  "module": "Taal Inventory",
  "name": "Pharmacy Entry",

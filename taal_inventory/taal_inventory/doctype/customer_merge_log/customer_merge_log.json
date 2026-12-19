@@ -1,0 +1,122 @@
+{
+ "actions": [],
+ "allow_rename": 0,
+ "autoname": "hash",
+ "creation": "2026-12-18 18:00:00.000000",
+ "description": "One row per duplicate Customer merged into another. Written by taal_inventory.utils.customer_merge; read by imports to follow an old Customer ID to the one that replaced it.",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "old_customer",
+  "old_customer_name",
+  "survivor",
+  "survivor_name",
+  "group_ref",
+  "column_break_1",
+  "merged_on",
+  "merged_by",
+  "links_moved",
+  "values_not_carried",
+  "notes"
+ ],
+ "fields": [
+  {
+   "fieldname": "old_customer",
+   "fieldtype": "Data",
+   "label": "Merged Customer ID",
+   "reqd": 1,
+   "unique": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "old_customer_name",
+   "fieldtype": "Data",
+   "label": "Merged Customer Name"
+  },
+  {
+   "fieldname": "survivor",
+   "fieldtype": "Link",
+   "options": "Customer",
+   "label": "Merged Into",
+   "reqd": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "survivor_name",
+   "fieldtype": "Data",
+   "label": "Merged Into (name)",
+   "fetch_from": "survivor.customer_name"
+  },
+  {
+   "fieldname": "group_ref",
+   "fieldtype": "Data",
+   "label": "Review Group",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "column_break_1",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "merged_on",
+   "fieldtype": "Datetime",
+   "label": "Merged On"
+  },
+  {
+   "fieldname": "merged_by",
+   "fieldtype": "Link",
+   "options": "User",
+   "label": "Merged By"
+  },
+  {
+   "fieldname": "links_moved",
+   "fieldtype": "Long Text",
+   "label": "Records Moved (per document type)",
+   "read_only": 1
+  },
+  {
+   "fieldname": "values_not_carried",
+   "fieldtype": "Long Text",
+   "label": "Duplicate's Values Not Taken Over",
+   "read_only": 1,
+   "description": "Fields and table rows the duplicate held that the kept Customer shows differently (the kept value won). The full record is also in Deleted Document."
+  },
+  {
+   "fieldname": "notes",
+   "fieldtype": "Small Text",
+   "label": "Notes",
+   "read_only": 1
+  }
+ ],
+ "in_create": 1,
+ "index_web_pages_for_search": 0,
+ "links": [],
+ "modified": "2026-12-18 18:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Taal Inventory",
+ "name": "Customer Merge Log",
+ "naming_rule": "Random",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "report": 1,
+   "export": 1,
+   "delete": 1
+  },
+  {
+   "role": "Accounts Manager",
+   "read": 1,
+   "report": 1,
+   "export": 1
+  }
+ ],
+ "read_only": 1,
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "title_field": "old_customer"
+}

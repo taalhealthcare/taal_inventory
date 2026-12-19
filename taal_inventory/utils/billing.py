@@ -403,13 +403,21 @@ def _get_or_create_customer(patient_name, mobile_number=None):
         if patient_customer and frappe.db.exists("Customer", patient_customer):
             return patient_customer
 
-    # 2. Direct Customer name match
-    if frappe.db.exists("Customer", patient_name):
+    # 2. The same person by mobile + name (customer_identity rules)
+    from taal_inventory.utils.customer_identity import clean_person_name, find_customer
+
+    found = find_customer(patient_name, mobile_number)
+    if found:
+        return found
+
+    # 3. Name alone only when there is no mobile to tell two people apart
+    if not mobile_number and frappe.db.exists("Customer", patient_name):
         return patient_name
 
-    # 3. Create a new Customer
+    # 4. Create a new Customer
     customer = frappe.new_doc("Customer")
-    customer.customer_name  = patient_name
+    customer.flags.identity_soft = True
+    customer.customer_name  = clean_person_name(patient_name)
     customer.customer_type  = "Individual"
     customer.customer_group = (
         frappe.db.get_single_value("Selling Settings", "customer_group")

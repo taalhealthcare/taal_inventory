@@ -1,0 +1,80 @@
+{
+ "actions": [],
+ "allow_rename": 0,
+ "autoname": "field:value",
+ "creation": "2026-12-18 18:00:00.000000",
+ "description": "A mobile number or e-mail used by many different people (an agent, a staff member, the clinic's own). It never identifies a patient, so it is never used to find or block duplicates.",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "value",
+  "kind",
+  "belongs_to",
+  "customers_using",
+  "note"
+ ],
+ "fields": [
+  {
+   "fieldname": "value",
+   "fieldtype": "Data",
+   "label": "Mobile or E-mail",
+   "reqd": 1,
+   "unique": 1,
+   "in_list_view": 1,
+   "description": "10-digit mobile (no +91) or e-mail in lower case"
+  },
+  {
+   "fieldname": "kind",
+   "fieldtype": "Select",
+   "label": "Kind",
+   "options": "Mobile\nE-mail",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "belongs_to",
+   "fieldtype": "Data",
+   "label": "Whose is it",
+   "in_list_view": 1,
+   "description": "For example: WooCommerce account of an agent, pharmacy phone"
+  },
+  {
+   "fieldname": "customers_using",
+   "fieldtype": "Int",
+   "label": "Customers using it (when added)",
+   "read_only": 1
+  },
+  {
+   "fieldname": "note",
+   "fieldtype": "Small Text",
+   "label": "Note"
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "links": [],
+ "modified": "2026-12-18 18:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Taal Inventory",
+ "name": "Shared Contact Detail",
+ "naming_rule": "By fieldname",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1, "write": 1, "create": 1, "delete": 1,
+   "print": 1, "email": 1, "report": 1, "export": 1, "share": 1
+  },
+  {
+   "role": "Sales Manager",
+   "read": 1, "write": 1, "create": 1, "report": 1
+  },
+  {
+   "role": "Pharmacist",
+   "read": 1
+  }
+ ],
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "title_field": "value"
+}
